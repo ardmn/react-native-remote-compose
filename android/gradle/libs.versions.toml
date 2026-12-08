@@ -19,7 +19,7 @@
 # AndroidX Remote Compose: remote-creation-core supplies RemoteComposeJsonParser (`{ json }`).
 androidxRemote = "1.0.0-alpha24"
 # rc-players: the player (rc-player-compose) and its document reader (rc-player-edit).
-rcPlayers = "3.12.1"
+rcPlayers = "4.1.0"
 # The Compose Multiplatform release rc-player-compose is built against (its POM pins it). Moves
 # with rc-players only: Dependabot ignores it, and `yarn lint` fails when rc-players resolves a
 # newer one in example/android/app/gradle.lockfile (a value raised above rc-players' is not caught).
