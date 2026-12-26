@@ -40,6 +40,20 @@ class HostValuesTest {
     }
 
     @Test
+    fun `a bare name addresses a variable declared without a domain when the USER domain has none`() {
+        val now = listOf(HostValue.FloatValue("now", 5.0))
+
+        assertEquals(
+            mapOf("now" to RcNamedValue.LongValue(5)),
+            resolveHostValues(now, document("now" to LONG_TYPE)).values
+        )
+        assertEquals(
+            mapOf("now" to RcNamedValue.FloatValue(5f)),
+            resolveHostValues(now, document("now" to LONG_TYPE, "USER:now" to FLOAT_TYPE)).values
+        )
+    }
+
+    @Test
     fun `names the document does not declare are skipped, not errors`() {
         val result =
             resolveHostValues(listOf(HostValue.FloatValue("unknown", 1.0)), document("USER:rating" to FLOAT_TYPE))

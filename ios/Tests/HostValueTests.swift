@@ -32,9 +32,9 @@ final class HostValueTests: XCTestCase {
 
   func testAnIntegerOutOfRangeSaturatesInsteadOfCrashing() {
     XCTAssertEqual(HostValue(wire(.int, number: .nan)), .int(name: "v", value: 0))
-    XCTAssertEqual(HostValue(wire(.int, number: .infinity)), .int(name: "v", value: Int(Int32.max)))
-    XCTAssertEqual(HostValue(wire(.int, number: -1e300)), .int(name: "v", value: Int(Int32.min)))
-    XCTAssertEqual(HostValue(wire(.int, number: 5e9)), .int(name: "v", value: Int(Int32.max)))
+    XCTAssertEqual(HostValue(wire(.int, number: .infinity)), .int(name: "v", value: .max))
+    XCTAssertEqual(HostValue(wire(.int, number: -1e300)), .int(name: "v", value: .min))
+    XCTAssertEqual(HostValue(wire(.int, number: 5e9)), .int(name: "v", value: .max))
   }
 }
 
@@ -46,6 +46,10 @@ private final class FakeWriter: NamedValueWriter {
 
   private let declared: [String: Declared]
   private(set) var writes: [String] = []
+
+  var names: [String] {
+    Array(declared.keys)
+  }
 
   init(_ declared: [String: Declared]) {
     self.declared = declared
@@ -79,6 +83,12 @@ private final class FakeWriter: NamedValueWriter {
 
   func setColor(_ argb: UInt32, for name: String) -> Bool {
     write(name, .color, "\(argb)")
+  }
+
+  func clear(_ name: String) -> Bool {
+    guard declared[name] != nil else { return false }
+    writes.append("clear \(name)")
+    return true
   }
 }
 
@@ -119,11 +129,17 @@ final class HostValueApplyTests: XCTestCase {
   }
 
   func testANumberOutsideThe64BitRangeClampsLikeKotlinsToLong() {
-    XCTAssertTrue(HostValue.float(name: "l", value: .infinity).apply(to: writer))
-    XCTAssertTrue(HostValue.float(name: "l", value: -.infinity).apply(to: writer))
-    XCTAssertTrue(HostValue.float(name: "l", value: .nan).apply(to: writer))
+    let twoToThe63 = 9_223_372_036_854_775_808.0
+    let largestBelow = twoToThe63.nextDown
 
-    XCTAssertEqual(writer.writes, ["l=\(Int64.max)", "l=\(Int64.min)", "l=0"])
+    for value in [twoToThe63, largestBelow, -twoToThe63, -1e300, -1.9] {
+      XCTAssertTrue(HostValue.float(name: "l", value: value).apply(to: writer))
+    }
+
+    XCTAssertEqual(
+      writer.writes,
+      ["l=\(Int64.max)", "l=9223372036854774784", "l=\(Int64.min)", "l=\(Int64.min)", "l=-1"]
+    )
   }
 
   func testAnIntegerOutsideThe32BitRangeClampsLikeKotlinsToInt() {
@@ -142,11 +158,64 @@ final class HostValueApplyTests: XCTestCase {
   }
 }
 
+/// A value the app stops passing gives the variable back to the document.
+@MainActor
+final class HostValueOverridesTests: XCTestCase {
+  private let start = HostValue.float(name: "start", value: 5)
+
+  func testAValueNoLongerPassedIsCleared() {
+    let writer = FakeWriter(["start": .long, "title": .string])
+    var overrides = HostValueOverrides()
+
+    XCTAssertEqual(overrides.apply([start, .text(name: "title", value: "Hi")], to: writer), [])
+    XCTAssertEqual(overrides.apply([.text(name: "title", value: "Hi")], to: writer), [])
+
+    XCTAssertEqual(writer.writes, ["start=5", "title=Hi", "title=Hi", "clear start"])
+  }
+
+  func testAValueReplacedByOneOfAWrongTypeIsCleared() {
+    let writer = FakeWriter(["start": .long])
+    var overrides = HostValueOverrides()
+    let text = HostValue.text(name: "start", value: "Hi")
+
+    _ = overrides.apply([start], to: writer)
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
+
+    XCTAssertEqual(writer.writes, ["start=5", "clear start"])
+  }
+
+  func testEveryValueIsClearedBeforeAnotherDocument() {
+    let writer = FakeWriter(["start": .long])
+    var overrides = HostValueOverrides()
+
+    _ = overrides.apply([start], to: writer)
+    overrides.clear(in: writer)
+    overrides.clear(in: writer)
+
+    XCTAssertEqual(writer.writes, ["start=5", "clear start"])
+  }
+
+  func testAnUndeclaredNameIsSkippedAndAWrongTypeIsReturned() {
+    let writer = FakeWriter(["start": .string])
+    var overrides = HostValueOverrides()
+
+    XCTAssertEqual(overrides.apply([start, .float(name: "other", value: 1)], to: writer), [start])
+    XCTAssertEqual(writer.writes, [])
+  }
+}
+
 /// Host-settable variables live in the `USER` domain.
 final class UserDomainTests: XCTestCase {
   func testABareNameIsQualifiedAndANamespacedOneIsLeftAlone() {
     XCTAssertEqual(UserDomain.qualify("title"), "USER:title")
     XCTAssertEqual(UserDomain.qualify("SYSTEM:x"), "SYSTEM:x")
+  }
+
+  func testANameIsDeclaredInTheUserDomainOrAsWritten() {
+    XCTAssertTrue(UserDomain.isDeclared("now", in: ["USER:now"]))
+    XCTAssertTrue(UserDomain.isDeclared("now", in: ["now"]))
+    XCTAssertFalse(UserDomain.isDeclared("now", in: ["SYSTEM:now"]))
+    XCTAssertFalse(UserDomain.isDeclared("SYSTEM:now", in: ["now", "USER:now"]))
   }
 
   func testOnlyTheUserDomainIsStrippedForTheApp() {

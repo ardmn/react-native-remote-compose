@@ -4,6 +4,11 @@ enum UserDomain {
   private static let separator: Character = ":"
   private static let prefix = "USER\(separator)"
 
+  /// Whether `declared` has the variable `name` addresses: in the `USER` domain, or as written.
+  static func isDeclared(_ name: String, in declared: Set<String>) -> Bool {
+    declared.contains(qualify(name)) || declared.contains(name)
+  }
+
   /// `title` → `USER:title`; a name that already has a domain is left alone.
   static func qualify(_ name: String) -> String {
     name.contains(separator) ? name : prefix + name

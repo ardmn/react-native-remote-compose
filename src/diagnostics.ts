@@ -92,6 +92,15 @@ const HINTS: readonly Hint[] = [
       'Reference: AndroidX compose/remote/Documentation/parts/json-parser.md.',
     ],
   },
+  // Before the hints below: the reason after the colon can read like any of them.
+  {
+    codes: ['document'],
+    when: /^The document was drawn incompletely/,
+    fixes: [
+      'The player skipped part of the document; the message says why. Simplify or fix that part of it.',
+      'Reported once per document, although it may happen on every frame.',
+    ],
+  },
   {
     codes: ['document'],
     when: /does not match the document's type/,
@@ -113,14 +122,6 @@ const HINTS: readonly Hint[] = [
     when: /typeface|font family/i,
     fixes: [
       'The document names a font the player does not have. Use a system family or embed the font in the document.',
-    ],
-  },
-  {
-    codes: ['document'],
-    when: /drawn incompletely/i,
-    fixes: [
-      'The player skipped part of the document; the message says why. Simplify or fix that part of it.',
-      'Reported once per document, although it may happen on every frame.',
     ],
   },
 ];

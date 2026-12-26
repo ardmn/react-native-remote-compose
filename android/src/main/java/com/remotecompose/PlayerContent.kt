@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.remotecompose.contract.ErrorEvent
 import com.remotecompose.contract.Theme
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
@@ -25,12 +26,18 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     private var document by mutableStateOf<PreparedDocument?>(null)
     private var theme by mutableStateOf(RcPlayerTheme.System)
     private val namedValues = mutableStateMapOf<String, RcNamedValue>()
+    private var playbackFailures = PlaybackFailures()
 
     @MainThread
     fun show(prepared: PreparedDocument?) {
         namedValues.clear()
+        playbackFailures = PlaybackFailures()
         document = prepared
     }
+
+    /** The error to emit for [event] of the shown document, or null: see [PlaybackFailures]. */
+    @MainThread
+    fun errorFor(event: RcPlayerEvent): ErrorEvent? = playbackFailures.errorFor(event)
 
     @MainThread
     fun setTheme(value: Theme) {

@@ -69,7 +69,7 @@ Everything below is copy-paste; the document in step 3 is public, so it works as
 
 - React Native **0.88+** with the New Architecture (the default), or Expo SDK **58+**.
 - **Android:** Kotlin Gradle plugin **2.3 or newer** in the app (step 2 shows where), minSdk 24.
-- **iOS:** 15.1+, Xcode 16+, Apple-silicon simulators and devices (rc-players ships no x86_64 slice).
+- **iOS:** 15.1+, Xcode 16.3+, Apple-silicon simulators and devices (rc-players ships no x86_64 slice).
 - Expo Go cannot load native code: use a [development build](https://docs.expo.dev/develop/development-builds/introduction/).
 
 ### 2. Install
@@ -231,31 +231,31 @@ Restart Metro with `--reset-cache` after changing `assetExts`.
 
 ## Platform support
 
-|                                                  | Android                                           | iOS                                                |
-| ------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------- |
-| Renderer                                         | rc-players `RcComposePlayer` in a `ComposeView`   | rc-players `RcComposePlayer.xcframework` (SwiftPM) |
-| `.rc` from `uri` / `require` / `base64`          | ✅                                                | ✅                                                 |
-| AndroidX JSON (`{ json }`, `convertJsonToRc`)    | ✅ on device (AndroidX `RemoteComposeJsonParser`) | ❌ — convert with `tools/remote-compose-json`      |
-| Named values: float, string, color, int, boolean | ✅                                                | ✅                                                 |
-| Actions: click, long press, metadata, numeric    | ✅                                                | ✅                                                 |
-| Bare React Native                                | ✅                                                | ✅                                                 |
-| Expo (development build)                         | ✅                                                | ✅                                                 |
-| Expo Go                                          | ❌ (no third-party native code)                   | ❌                                                 |
+|                                                   | Android                                           | iOS                                                |
+| ------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------- |
+| Renderer                                          | rc-players `RcComposePlayer` in a `ComposeView`   | rc-players `RcComposePlayer.xcframework` (SwiftPM) |
+| `.rc` from `uri` / `require` / `base64`           | ✅                                                | ✅                                                 |
+| AndroidX JSON (`{ json }`, `convertJsonToRc`)     | ✅ on device (AndroidX `RemoteComposeJsonParser`) | ❌ — convert with `tools/remote-compose-json`      |
+| Named values: number, string, color, int, boolean | ✅                                                | ✅                                                 |
+| Actions: click, long press, metadata, numeric     | ✅                                                | ✅                                                 |
+| Bare React Native                                 | ✅                                                | ✅                                                 |
+| Expo (development build)                          | ✅                                                | ✅                                                 |
+| Expo Go                                           | ❌ (no third-party native code)                   | ❌                                                 |
 
 ## API
 
 ### `<RemoteComposeView>`
 
-| Prop          | Type                                                             |                                                                                                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source`      | `require(...)` · `{ uri, headers? }` · `{ base64 }` · `{ json }` | Loaded natively, off the main thread.                                                                                                                                                                                           |
-| `namedValues` | `Record<string, number \| string \| boolean \| {type, value}>`   | Plain values infer float/string/boolean (a boolean drives an integer variable as 1/0); use `{ type: 'color' \| 'int', value }` otherwise. Bare names address the document's `USER:` domain.                                     |
-| `theme`       | `'system' \| 'light' \| 'dark'`                                  | Picks the light/dark half of themed colors. Default `system`.                                                                                                                                                                   |
-| `lenient`     | `boolean`                                                        | Draw nothing for operations the player knows but cannot draw, instead of refusing the document.                                                                                                                                 |
-| `onAction`    | `(e) => void`                                                    | `{kind:'named', name, valueType, value}` (value typed by `valueType`: `none` → `null`, `float`/`int` → number, `string` → string, `floatList` → number[]) · `{kind:'host', actionId}` · `{kind:'metadata', actionId, metadata}` |
-| `onLoad`      | `(e) => void`                                                    | `{ byteLength, loadMs, decodeMs, namedValues }` — the names the document lets you set.                                                                                                                                          |
-| `onError`     | `(e) => void`                                                    | `{ code, message }`, see [Errors](#errors).                                                                                                                                                                                     |
-| `ref`         | `Ref`                                                            | The native view, for `measure` and friends.                                                                                                                                                                                     |
+| Prop          | Type                                                             |                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`      | `require(...)` · `{ uri, headers? }` · `{ base64 }` · `{ json }` | Loaded natively, off the main thread.                                                                                                                                                                                                                                                                                                                                                  |
+| `namedValues` | `Record<string, number \| string \| boolean \| {type, value}>`   | Plain values infer float/string/boolean (a boolean drives an integer variable as 1/0); use `{ type: 'color' \| 'int', value }` otherwise. A plain number also drives an integer or a long (epoch milliseconds: `Date.now()`), exact up to `Number.MAX_SAFE_INTEGER`; `'int'` holds 32 bits. A bare name addresses the document's `USER:` domain, then a variable declared without one. |
+| `theme`       | `'system' \| 'light' \| 'dark'`                                  | Picks the light/dark half of themed colors. Default `system`.                                                                                                                                                                                                                                                                                                                          |
+| `lenient`     | `boolean`                                                        | Draw nothing for operations the player knows but cannot draw, instead of refusing the document.                                                                                                                                                                                                                                                                                        |
+| `onAction`    | `(e) => void`                                                    | `{kind:'named', name, valueType, value}` (value typed by `valueType`: `none` → `null`, `float`/`int` → number, `string` → string, `floatList` → number[]) · `{kind:'host', actionId}` · `{kind:'metadata', actionId, metadata}`                                                                                                                                                        |
+| `onLoad`      | `(e) => void`                                                    | `{ byteLength, loadMs, decodeMs, namedValues }` — the names the document lets you set.                                                                                                                                                                                                                                                                                                 |
+| `onError`     | `(e) => void`                                                    | `{ code, message }`, see [Errors](#errors).                                                                                                                                                                                                                                                                                                                                            |
+| `ref`         | `Ref`                                                            | The native view, for `measure` and friends.                                                                                                                                                                                                                                                                                                                                            |
 
 ### Functions
 

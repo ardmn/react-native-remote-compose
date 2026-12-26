@@ -2,6 +2,7 @@ package com.remotecompose
 
 import com.remotecompose.contract.NamedValue
 import com.remotecompose.contract.NamedValueType
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.COLOR_TYPE
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.FLOAT_TYPE
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.INT_TYPE
@@ -62,16 +63,17 @@ internal data class HostValueResolution(
 
 /**
  * Matches host values against the variables a document declares. A name is looked up with
- * rc-players' own rule ([RcDocumentCapabilities.namedValueType]), so the wrapper cannot drift from
- * the player. Names the document does not declare are skipped, not errors: one set of host values
+ * rc-players' own rule ([RcHostNames]: the `USER` domain, then the name as written), so the wrapper
+ * cannot drift from the player. Names the document does not declare are skipped, not errors: one set of host values
  * can serve a family of documents.
  */
 internal fun resolveHostValues(requested: List<HostValue>, capabilities: RcDocumentCapabilities): HostValueResolution {
+    val declaredTypes = capabilities.namedValues
     val values = LinkedHashMap<String, RcNamedValue>()
     val mismatches = ArrayList<HostValue>()
     for (value in requested) {
-        val declaredType = capabilities.namedValueType(value.name) ?: continue
-        val converted = value.toRcValue(declaredType)
+        val declaredName = RcHostNames.declaredName(name = value.name, declaredNames = declaredTypes.keys) ?: continue
+        val converted = value.toRcValue(declaredTypes.getValue(declaredName))
         if (converted == null) mismatches += value else values[value.name] = converted
     }
     return HostValueResolution(values, mismatches)

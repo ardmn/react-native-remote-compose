@@ -4,9 +4,10 @@
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
 ignoreUntil = 2027-02-17
-reason = """glob <14.0.2 (AbortSignal timeout bypass during traversal). Dev tooling only: pulled in by
-Jest (@jest/reporters, jest-config) to find test files in this repository; never shipped in the
-library or the apps. Upgrading needs Jest to move to glob 14."""
+reason = """glob <14.0.2 (AbortSignal timeout bypass during traversal). Dev tooling only: Jest
+(@jest/reporters, jest-config, jest-runtime) finds test files with it and react-native-builder-bob the
+sources it compiles, all of this repository; none passes a signal, and glob is not shipped in the library
+or the apps. Upgrading needs both to move to glob 14."""
 
 [[IgnoredVulns]]
 id = "GHSA-qxr8-q827-836c"

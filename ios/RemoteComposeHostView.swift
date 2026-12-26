@@ -26,6 +26,9 @@ public final class RemoteComposeHostView: UIView {
   private var shown: Shown?
 
   private let playerController = RemoteComposePlayerController()
+  private var hostValues = HostValueOverrides()
+  /// Those of the shown document: a theme change rebuilds its player, not this.
+  private var playbackFailures = PlaybackFailures()
   private var playerViewController: RemoteComposePlayerViewController?
   private var loadTask: Task<Void, Never>?
   /// Incremented by every load, so a finished load can tell whether it is still the latest.
@@ -97,6 +100,8 @@ public final class RemoteComposeHostView: UIView {
     guard loaded == generation, let props = committedProps else { return }
     switch result {
     case let .success(data):
+      hostValues.clear(in: playerController)
+      playbackFailures = PlaybackFailures()
       install(data, configuration: props.configuration, loadMs: loadMs)
     case let .failure(error as RemoteComposeJson.UnsupportedError):
       emitError(.unsupported, error.localizedDescription)
@@ -113,7 +118,6 @@ public final class RemoteComposeHostView: UIView {
     let current = generation
     var rejected = false
     let start = DispatchTime.now().uptimeNanoseconds
-    var playbackFailures = PlaybackFailures()
     let onEvent: (RemoteComposePlayerEvent) -> Void = { [weak self] event in
       guard let self else { return }
       if let action = ActionEvents.make(event) {
@@ -169,6 +173,7 @@ public final class RemoteComposeHostView: UIView {
 
   private func removePlayer() {
     guard let player = playerViewController else { return }
+    hostValues.clear(in: playerController)
     player.willMove(toParent: nil)
     player.view.removeFromSuperview()
     player.removeFromParent()
@@ -190,16 +195,13 @@ public final class RemoteComposeHostView: UIView {
 
   // MARK: - Named values and errors
 
-  /// Writes the host values the shown document declares and reports the ones whose declared type
-  /// they cannot drive. Undeclared names are skipped: one set of values can serve many documents.
+  /// Writes the host values and reports the ones whose declared type they cannot drive.
   private func applyHostValues(_ values: [HostValue]) {
     guard playerViewController != nil else { return }
-    let declared = Set(playerController.names)
-    for value in values where declared.contains(UserDomain.qualify(value.name)) {
-      guard !value.apply(to: playerController) else { continue }
+    for mismatch in hostValues.apply(values, to: playerController) {
       emitError(
         .document,
-        "Named value '\(value.name)' (\(value.type.wireValue)) does not match the document's type"
+        "Named value '\(mismatch.name)' (\(mismatch.type.wireValue)) does not match the document's type"
       )
     }
   }

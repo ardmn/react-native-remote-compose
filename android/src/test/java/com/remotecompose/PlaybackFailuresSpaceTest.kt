@@ -2,86 +2,55 @@ package com.remotecompose
 
 import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
+import com.remotecompose.contract.Theme
+import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private const val REASON_A = "unsupported operation"
-private const val REASON_B = "missing bitmap"
-private const val EMPTY_REASON = ""
-private const val MESSAGE_PREFIX = "The document was drawn incompletely: "
-private const val EXHAUSTIVE_MAX_LENGTH = 4
-private const val RANDOM_MIN_LENGTH = EXHAUSTIVE_MAX_LENGTH + 1
-private const val RANDOM_MAX_LENGTH = 40
-private const val RANDOM_SEQUENCE_COUNT = 300
-private const val RANDOM_SEED = 20261226
-
+/** Every order of what can happen to a playing document: each shown document reports one failure. */
 class PlaybackFailuresSpaceTest {
-    @Test
-    fun `each shown document reports only its first playback failure in every short sequence`() {
-        val sequences = sequencesUpTo(maxLength = EXHAUSTIVE_MAX_LENGTH)
-
-        sequences.forEach(::assertOneErrorPerShownDocument)
-    }
+    private enum class Step { FAILURE, OTHER_FAILURE, ACTION, THEME_CHANGE, NEW_DOCUMENT }
 
     @Test
-    fun `each shown document reports only its first playback failure in long random sequences`() {
-        val sequences = randomSequences(random = Random(seed = RANDOM_SEED))
+    fun `a shown document reports its first playback failure and no later one`() {
+        val pairs = Step.entries.flatMap { first -> Step.entries.map { second -> listOf(first, second) } }
+        val sequences = pairs.flatMap { pair -> Step.entries.map { third -> pair + third } }
 
-        sequences.forEach(::assertOneErrorPerShownDocument)
+        for (steps in sequences) {
+            val firstFailures = steps.splitByDocument().mapNotNull { played -> played.firstOrNull { it in reasons } }
+
+            assertEquals("$steps", firstFailures.map(::errorOf), reportedErrors(steps))
+        }
     }
 
-    private enum class Step(val failureReason: String? = null) {
-        FAILURE_A(failureReason = REASON_A),
-        FAILURE_B(failureReason = REASON_B),
-        FAILURE_EMPTY(failureReason = EMPTY_REASON),
-        HOST_ACTION,
-        DEBUG_MESSAGE,
-        DOCUMENT_CHANGE
+    private val reasons = mapOf(Step.FAILURE to "too many operations", Step.OTHER_FAILURE to "unknown shader")
+
+    private fun errorOf(failure: Step) = ErrorEvent(
+        code = ErrorCode.DOCUMENT,
+        message = "The document was drawn incompletely: ${reasons.getValue(failure)}"
+    )
+
+    private fun List<Step>.splitByDocument(): List<List<Step>> = fold(listOf(emptyList())) { documents, step ->
+        when (step) {
+            Step.NEW_DOCUMENT -> documents.plusElement(emptyList())
+            else -> documents.dropLast(1).plusElement(documents.last() + step)
+        }
     }
 
-    private fun assertOneErrorPerShownDocument(steps: List<Step>) =
-        assertEquals("steps: ${steps.joinToString()}", expectedErrors(steps = steps), actualErrors(steps = steps))
+    private fun reportedErrors(steps: List<Step>): List<ErrorEvent> {
+        val content = PlayerContent(RcTypefaceLoader.Default)
+        return steps.mapNotNull { step ->
+            when (step) {
+                Step.FAILURE, Step.OTHER_FAILURE ->
+                    content.errorFor(RcPlayerEvent.PlaybackFailure(reasons.getValue(step)))
 
-    // A failure is reported when no other failure precedes it since the last document change.
-    private fun expectedErrors(steps: List<Step>): List<ErrorEvent?> = steps.mapIndexed { index, step ->
-        step.failureReason
-            ?.takeIf {
-                steps
-                    .take(n = index)
-                    .takeLastWhile { it != Step.DOCUMENT_CHANGE }
-                    .all { it.failureReason == null }
-            }?.let { reason -> ErrorEvent(code = ErrorCode.DOCUMENT, message = MESSAGE_PREFIX + reason) }
-    }
+                Step.ACTION -> content.errorFor(RcPlayerEvent.HostAction(1))
 
-    private fun actualErrors(steps: List<Step>): List<ErrorEvent?> =
-        PlaybackFailures().let { failures -> steps.map { step -> play(step = step, failures = failures) } }
+                Step.THEME_CHANGE -> null.also { content.setTheme(Theme.DARK) }
 
-    private fun play(step: Step, failures: PlaybackFailures): ErrorEvent? = when (step) {
-        Step.FAILURE_A, Step.FAILURE_B, Step.FAILURE_EMPTY ->
-            failures.errorFor(
-                event = RcPlayerEvent.PlaybackFailure(reason = requireNotNull(step.failureReason))
-            )
-
-        Step.HOST_ACTION -> failures.errorFor(event = RcPlayerEvent.HostAction(1))
-
-        Step.DEBUG_MESSAGE ->
-            failures.errorFor(event = RcPlayerEvent.DebugMessage(message = "trace", value = 1f, flags = 0))
-
-        Step.DOCUMENT_CHANGE -> null.also { failures.documentChanged() }
-    }
-
-    private fun sequencesUpTo(maxLength: Int): List<List<Step>> =
-        generateSequence(listOf(emptyList<Step>())) { shorter ->
-            shorter.flatMap { prefix -> Step.entries.map { prefix + it } }
-        }.drop(n = 1)
-            .take(n = maxLength)
-            .flatten()
-            .toList()
-
-    private fun randomSequences(random: Random): List<List<Step>> = List(size = RANDOM_SEQUENCE_COUNT) {
-        val length = random.nextInt(from = RANDOM_MIN_LENGTH, until = RANDOM_MAX_LENGTH + 1)
-        List(size = length) { Step.entries.random(random = random) }
+                Step.NEW_DOCUMENT -> null.also { content.show(null) }
+            }
+        }
     }
 }

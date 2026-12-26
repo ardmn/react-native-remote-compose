@@ -42,7 +42,6 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val typefaces = RcTypefaceLoader.Default
     private val content = PlayerContent(typefaces)
-    private val playbackFailures = PlaybackFailures()
 
     /** Props as the view manager sets them, one at a time; applied together in [commitProps]. */
     private var pendingProps = RemoteComposeProps()
@@ -125,7 +124,6 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
                         emit(ErrorEvent(code = e.code, message = e.message.orEmpty()))
                         return@launch
                     }
-                playbackFailures.documentChanged()
                 content.show(prepared)
                 // The latest values: they may have changed while the document loaded.
                 reportMismatches(content.setHostValues(committedProps?.namedValues.orEmpty()))
@@ -147,7 +145,7 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
     private fun onPlayerEvent(event: RcPlayerEvent) {
         if (event is RcPlayerEvent.DebugMessage) Log.d(TAG, "${event.message} ${event.value}")
         event.toActionEvent()?.let(::emit)
-        playbackFailures.errorFor(event)?.let(::emit)
+        content.errorFor(event)?.let(::emit)
     }
 
     private fun emit(event: ContractEvent) {

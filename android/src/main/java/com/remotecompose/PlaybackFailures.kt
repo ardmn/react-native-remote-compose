@@ -4,14 +4,10 @@ import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 
-/** Turns the player's failures to draw a whole frame into one `onRemoteError` per document. */
+/** Turns the player's failures to draw a whole frame into one `onRemoteError`: one for each shown document. */
 internal class PlaybackFailures {
-    /** The player repeats a failure on every frame; only the first one of a document is reported. */
+    /** The player repeats a failure on every frame; only the first one is reported. */
     private var reported = false
-
-    fun documentChanged() {
-        reported = false
-    }
 
     /** The error to emit for [event], or null for any other event and for a repeated failure. */
     fun errorFor(event: RcPlayerEvent): ErrorEvent? {
