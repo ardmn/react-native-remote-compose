@@ -83,14 +83,11 @@ extension FixedWidthInteger {
   /// Kotlin's `Double.toInt()` and `toLong()`: truncates toward zero, NaN is 0 and out-of-range
   /// values clamp.
   init(saturating value: Double) {
-    if value.isNaN {
-      self = 0
-    } else if value >= Double(Self.max) {
-      self = .max
-    } else if value <= Double(Self.min) {
-      self = .min
-    } else {
-      self = Self(value)
+    switch value {
+    case _ where value.isNaN: self = 0
+    case Double(Self.max)...: self = .max
+    case ...Double(Self.min): self = .min
+    default: self = Self(value)
     }
   }
 }
