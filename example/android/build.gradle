@@ -5,7 +5,7 @@ buildscript {
         compileSdkVersion = 37
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
-        // react-native-remote-compose needs Kotlin >= 2.3 (rc-players is built with Kotlin 2.4).
+        // react-native-remote-compose needs Kotlin >= 2.3 (rc-players brings in kotlin-stdlib 2.4).
         kotlinVersion = "2.3.21"
     }
     repositories {

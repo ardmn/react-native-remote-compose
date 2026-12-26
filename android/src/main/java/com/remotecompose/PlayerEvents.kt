@@ -21,7 +21,7 @@ internal fun RcPlayerEvent.toActionEvent(): ActionEvent? = when (this) {
 
     is RcPlayerEvent.HostNamedAction -> value.toNamedActionEvent(name)
 
-    is RcPlayerEvent.DebugMessage -> null
+    is RcPlayerEvent.DebugMessage, is RcPlayerEvent.PlaybackFailure -> null
 }
 
 private fun RcHostActionValue.toNamedActionEvent(name: String): ActionEvent = when (this) {

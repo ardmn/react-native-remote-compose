@@ -43,19 +43,20 @@ enum HostValue: Equatable {
   /// Writes the value through rc-players' controller, which resolves the name and checks the
   /// declared type itself. Returns false when the type does not match.
   ///
-  /// The same rule as Android's `toRcValue`: a number drives a float or an integer variable
-  /// (an integer one gets it truncated to 32 bits), and a boolean drives only an integer variable
-  /// holding 1 or 0, as AndroidX stores a boolean. The controller has no 64-bit integer setter, so a
-  /// long variable, which Android accepts a number for, is refused here.
+  /// The same rule as Android's `toRcValue`: a number drives a float, an integer or a long variable
+  /// (truncated to 32 or 64 bits), and a boolean drives only an integer variable holding 1 or 0, as
+  /// AndroidX stores a boolean.
   @MainActor
   func apply(to writer: some NamedValueWriter) -> Bool {
     switch self {
     case let .float(name, value):
       writer.setFloat(Float(value), for: name)
         || writer.setInteger(Int(Int32(saturating: value)), for: name)
+        || writer.setLong(Int64(saturating: value), for: name)
     case let .int(name, value):
       writer.setInteger(Int(Int32(clamping: value)), for: name)
         || writer.setFloat(Float(value), for: name)
+        || writer.setLong(Int64(Int32(clamping: value)), for: name)
     case let .boolean(name, value): writer.setBoolean(value, for: name)
     case let .text(name, value): writer.setString(value, for: name)
     case let .color(name, argb): writer.setColor(argb, for: name)
@@ -70,6 +71,7 @@ enum HostValue: Equatable {
 protocol NamedValueWriter {
   func setFloat(_ value: Float, for name: String) -> Bool
   func setInteger(_ value: Int, for name: String) -> Bool
+  func setLong(_ value: Int64, for name: String) -> Bool
   func setBoolean(_ value: Bool, for name: String) -> Bool
   func setString(_ value: String, for name: String) -> Bool
   func setColor(_ argb: UInt32, for name: String) -> Bool
@@ -77,17 +79,18 @@ protocol NamedValueWriter {
 
 extension RemoteComposePlayerController: NamedValueWriter {}
 
-extension Int32 {
-  /// Kotlin's `Double.toInt()`: truncates toward zero, NaN is 0 and out-of-range values clamp.
+extension FixedWidthInteger {
+  /// Kotlin's `Double.toInt()` and `toLong()`: truncates toward zero, NaN is 0 and out-of-range
+  /// values clamp.
   init(saturating value: Double) {
     if value.isNaN {
       self = 0
-    } else if value >= Double(Int32.max) {
+    } else if value >= Double(Self.max) {
       self = .max
-    } else if value <= Double(Int32.min) {
+    } else if value <= Double(Self.min) {
       self = .min
     } else {
-      self = Int32(value)
+      self = Self(value)
     }
   }
 }

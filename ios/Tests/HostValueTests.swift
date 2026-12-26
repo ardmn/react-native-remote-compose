@@ -65,6 +65,10 @@ private final class FakeWriter: NamedValueWriter {
     write(name, .integer, "\(value)")
   }
 
+  func setLong(_ value: Int64, for name: String) -> Bool {
+    write(name, .long, "\(value)")
+  }
+
   func setBoolean(_ value: Bool, for name: String) -> Bool {
     write(name, .integer, "\(value)")
   }
@@ -104,12 +108,22 @@ final class HostValueApplyTests: XCTestCase {
     XCTAssertEqual(writer.writes, ["i=0", "i=\(Int32.max)"])
   }
 
-  /// The controller has no 64-bit integer setter, so iOS refuses what Android accepts (README).
-  func testALongVariableIsRefused() {
-    XCTAssertFalse(HostValue.float(name: "l", value: 1).apply(to: writer))
-    XCTAssertFalse(HostValue.int(name: "l", value: 1).apply(to: writer))
+  func testANumberDrivesALongVariableBeyondThe32BitRange() {
+    let epochMillis = 1_798_243_200_000.0
+
+    XCTAssertTrue(HostValue.float(name: "l", value: epochMillis).apply(to: writer))
+    XCTAssertTrue(HostValue.int(name: "l", value: 7).apply(to: writer))
     XCTAssertFalse(HostValue.boolean(name: "l", value: true).apply(to: writer))
-    XCTAssertEqual(writer.writes, [])
+
+    XCTAssertEqual(writer.writes, ["l=1798243200000", "l=7"])
+  }
+
+  func testANumberOutsideThe64BitRangeClampsLikeKotlinsToLong() {
+    XCTAssertTrue(HostValue.float(name: "l", value: .infinity).apply(to: writer))
+    XCTAssertTrue(HostValue.float(name: "l", value: -.infinity).apply(to: writer))
+    XCTAssertTrue(HostValue.float(name: "l", value: .nan).apply(to: writer))
+
+    XCTAssertEqual(writer.writes, ["l=\(Int64.max)", "l=\(Int64.min)", "l=0"])
   }
 
   func testAnIntegerOutsideThe32BitRangeClampsLikeKotlinsToInt() {

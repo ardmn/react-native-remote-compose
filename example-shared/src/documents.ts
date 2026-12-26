@@ -14,9 +14,9 @@ export const productCardRc: number = require('../documents/rc/product_card.rc');
 export const pulseRc: number = require('../documents/rc/pulse.rc');
 export const pulseJson: object = pulseJsonDocument;
 
-/** Real AndroidX-captured documents, pinned to the rc-players 3.12.1 tag. */
+/** Real AndroidX-captured documents, pinned to the rc-players v4.21.3 tag. */
 const FIXTURES =
-  'https://raw.githubusercontent.com/yschimke/rc-players/3.12.1/Tests/RcNativePlayerCoreTests/Fixtures';
+  'https://raw.githubusercontent.com/yschimke/rc-players/v4.21.3/Tests/RcNativePlayerCoreTests/Fixtures';
 
 export const networkDocuments = [
   {

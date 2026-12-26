@@ -26,10 +26,16 @@ What can a document contain? Every Remote Compose building block, live with its 
 ```tsx
 <RemoteComposeView
   style={{ height: 220 }}
-  source={require('./product_card.rc')}           // or { uri }, { base64 }, { json }
-  namedValues={{ title: 'Flat white', count, accent: { type: 'color', value: '#6750A4' } }}
-  onAction={(e) => e.kind === 'named' && e.name === 'add_to_cart' && setCount((c) => c + 1)}
-  onError={(e) => report(e)}                       // also logged to the console with fixes
+  source={require('./product_card.rc')} // or { uri }, { base64 }, { json }
+  namedValues={{
+    title: 'Flat white',
+    count,
+    accent: { type: 'color', value: '#6750A4' },
+  }}
+  onAction={(e) =>
+    e.kind === 'named' && e.name === 'add_to_cart' && setCount((c) => c + 1)
+  }
+  onError={(e) => report(e)} // also logged to the console with fixes
 />
 ```
 
@@ -75,8 +81,8 @@ yarn add react-native-remote-compose        # or: npm install react-native-remot
 cd ios && bundle exec pod install && cd ..
 ```
 
-In `android/build.gradle`, use a Kotlin that can read rc-players (built with Kotlin 2.4; React
-Native's default 2.2 fails with `compiler version 2.2.0 can read versions up to 2.3.0`):
+In `android/build.gradle`, use a Kotlin that can read rc-players' dependencies (kotlin-stdlib
+2.4; React Native's default 2.2 fails with `compiler version 2.2.0 can read versions up to 2.3.0`):
 
 ```groovy
 buildscript {
@@ -128,7 +134,10 @@ const CARD =
 export default function App() {
   return (
     <View style={{ flex: 1, justifyContent: 'center' }}>
-      <RemoteComposeView style={{ height: 240, margin: 16 }} source={{ uri: CARD }} />
+      <RemoteComposeView
+        style={{ height: 240, margin: 16 }}
+        source={{ uri: CARD }}
+      />
     </View>
   );
 }
@@ -161,16 +170,17 @@ export default function App() {
         style={{ height: 240, margin: 16 }}
         source={{ uri: CARD }}
         namedValues={{
-          title: 'Flat white',                          // a string sets text
+          title: 'Flat white', // a string sets text
           subtitle: 'Oat milk, extra hot',
-          rating: 0.8,                                  // a number sets a number (0…1 here)
+          rating: 0.8, // a number sets a number (0…1 here)
           count,
-          accent: { type: 'color', value: '#6750A4' },  // colors are tagged; any React Native color
+          accent: { type: 'color', value: '#6750A4' }, // colors are tagged; any React Native color
         }}
         onAction={(event) => {
           if (event.kind !== 'named') return;
           if (event.name === 'add_to_cart') setCount((c) => c + 1);
-          if (event.name === 'show_details') Alert.alert('Details', 'Long press in the document');
+          if (event.name === 'show_details')
+            Alert.alert('Details', 'Long press in the document');
         }}
         onLoad={(event) => console.log('declares', event.namedValues)}
         onError={(error) => console.warn(error.code, error.message)}
@@ -221,31 +231,31 @@ Restart Metro with `--reset-cache` after changing `assetExts`.
 
 ## Platform support
 
-| | Android | iOS |
-|---|---|---|
-| Renderer | rc-players `RcComposePlayer` in a `ComposeView` | rc-players `RcComposePlayer.xcframework` (SwiftPM) |
-| `.rc` from `uri` / `require` / `base64` | ✅ | ✅ |
-| AndroidX JSON (`{ json }`, `convertJsonToRc`) | ✅ on device (AndroidX `RemoteComposeJsonParser`) | ❌ — convert with `tools/remote-compose-json` |
-| Named values: float, string, color, int, boolean | ✅ | ✅ (not 64-bit `long` variables: rc-players' iOS controller has no setter for them) |
-| Actions: click, long press, metadata, numeric | ✅ | ✅ |
-| Bare React Native | ✅ | ✅ |
-| Expo (development build) | ✅ | ✅ |
-| Expo Go | ❌ (no third-party native code) | ❌ |
+|                                                  | Android                                           | iOS                                                |
+| ------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------- |
+| Renderer                                         | rc-players `RcComposePlayer` in a `ComposeView`   | rc-players `RcComposePlayer.xcframework` (SwiftPM) |
+| `.rc` from `uri` / `require` / `base64`          | ✅                                                | ✅                                                 |
+| AndroidX JSON (`{ json }`, `convertJsonToRc`)    | ✅ on device (AndroidX `RemoteComposeJsonParser`) | ❌ — convert with `tools/remote-compose-json`      |
+| Named values: float, string, color, int, boolean | ✅                                                | ✅                                                 |
+| Actions: click, long press, metadata, numeric    | ✅                                                | ✅                                                 |
+| Bare React Native                                | ✅                                                | ✅                                                 |
+| Expo (development build)                         | ✅                                                | ✅                                                 |
+| Expo Go                                          | ❌ (no third-party native code)                   | ❌                                                 |
 
 ## API
 
 ### `<RemoteComposeView>`
 
-| Prop | Type | |
-|---|---|---|
-| `source` | `require(...)` · `{ uri, headers? }` · `{ base64 }` · `{ json }` | Loaded natively, off the main thread. |
-| `namedValues` | `Record<string, number \| string \| boolean \| {type, value}>` | Plain values infer float/string/boolean (a boolean drives an integer variable as 1/0); use `{ type: 'color' \| 'int', value }` otherwise. Bare names address the document's `USER:` domain. |
-| `theme` | `'system' \| 'light' \| 'dark'` | Picks the light/dark half of themed colors. Default `system`. |
-| `lenient` | `boolean` | Draw nothing for operations the player knows but cannot draw, instead of refusing the document. |
-| `onAction` | `(e) => void` | `{kind:'named', name, valueType, value}` (value typed by `valueType`: `none` → `null`, `float`/`int` → number, `string` → string, `floatList` → number[]) · `{kind:'host', actionId}` · `{kind:'metadata', actionId, metadata}` |
-| `onLoad` | `(e) => void` | `{ byteLength, loadMs, decodeMs, namedValues }` — the names the document lets you set. |
-| `onError` | `(e) => void` | `{ code, message }`, see [Errors](#errors). |
-| `ref` | `Ref` | The native view, for `measure` and friends. |
+| Prop          | Type                                                             |                                                                                                                                                                                                                                 |
+| ------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`      | `require(...)` · `{ uri, headers? }` · `{ base64 }` · `{ json }` | Loaded natively, off the main thread.                                                                                                                                                                                           |
+| `namedValues` | `Record<string, number \| string \| boolean \| {type, value}>`   | Plain values infer float/string/boolean (a boolean drives an integer variable as 1/0); use `{ type: 'color' \| 'int', value }` otherwise. Bare names address the document's `USER:` domain.                                     |
+| `theme`       | `'system' \| 'light' \| 'dark'`                                  | Picks the light/dark half of themed colors. Default `system`.                                                                                                                                                                   |
+| `lenient`     | `boolean`                                                        | Draw nothing for operations the player knows but cannot draw, instead of refusing the document.                                                                                                                                 |
+| `onAction`    | `(e) => void`                                                    | `{kind:'named', name, valueType, value}` (value typed by `valueType`: `none` → `null`, `float`/`int` → number, `string` → string, `floatList` → number[]) · `{kind:'host', actionId}` · `{kind:'metadata', actionId, metadata}` |
+| `onLoad`      | `(e) => void`                                                    | `{ byteLength, loadMs, decodeMs, namedValues }` — the names the document lets you set.                                                                                                                                          |
+| `onError`     | `(e) => void`                                                    | `{ code, message }`, see [Errors](#errors).                                                                                                                                                                                     |
+| `ref`         | `Ref`                                                            | The native view, for `measure` and friends.                                                                                                                                                                                     |
 
 ### Functions
 
@@ -257,12 +267,12 @@ Restart Metro with `--reset-cache` after changing `assetExts`.
 
 `onError` receives `{ code, message }`:
 
-| `code` | Meaning |
-|---|---|
-| `props` | A prop is invalid (reported from JS, with the prop's name). An invalid `source` shows no document; an invalid named value is not sent, the valid ones still are. |
-| `load` | The bytes could not be obtained: network, file, base64, JSON conversion. |
-| `document` | The player refused the document, or a named value's type does not match the declared one. |
-| `unsupported` | Not available on this platform: `{ json }` on iOS, or a platform without a player (web). |
+| `code`        | Meaning                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `props`       | A prop is invalid (reported from JS, with the prop's name). An invalid `source` shows no document; an invalid named value is not sent, the valid ones still are. |
+| `load`        | The bytes could not be obtained: network, file, base64, JSON conversion.                                                                                         |
+| `document`    | The player refused the document, drew only part of it (reported once per document), or a named value's type does not match the declared one.                     |
+| `unsupported` | Not available on this platform: `{ json }` on iOS, or a platform without a player (web).                                                                         |
 
 Each one is also logged once to the console with fix suggestions. Importing the library never
 crashes the app; a missing native module is reported when first used, with rebuild instructions.
@@ -289,7 +299,7 @@ remote-compose-json --dump card.rc             # print a document's structure
 **`{ json }` relies on an AndroidX-internal parser.** Conversion — on the device and in the CLI — uses
 AndroidX's `RemoteComposeJsonParser`, which is `@RestrictTo(LIBRARY_GROUP)`: not public API, so it
 can change in any release without a note. The library is tested with
-`androidx.compose.remote:remote-creation-core` **1.0.0-alpha24** (`androidxRemote` in
+`androidx.compose.remote:remote-creation-core` **1.0.0-alpha26** (`androidxRemote` in
 [`android/gradle/libs.versions.toml`](android/gradle/libs.versions.toml), which the CLI uses too;
 an app's `androidxRemoteVersion` ext property overrides it for the app only). If your app resolves
 another version — it uses another `androidx.compose.remote` artifact at a newer alpha, or sets
@@ -321,17 +331,17 @@ launches with their range in brackets. Emulator and simulator ran on an Apple-si
 CPUs were 13–26 % busy during the runs (the script waits for that before starting). This is
 indicative, not a phone benchmark; repeat on target devices before relying on exact numbers.
 
-| | Android (emulator, API 37) | iOS (simulator, iPhone 17) |
-|---|---|---|
-| 12 documents mounted → all loaded | **65 ms** (49–75) | **128 ms** (33–158) |
-| Same, first launch after install | 72 ms | 839 ms³ |
-| Load per document | 14 ms (13–18), background thread | 0.2 ms (bundled file), background |
-| Decode + validate per document | 6 ms (5.5–10), background thread | 2.8 ms (1.9–3.5), main thread¹ |
-| UI thread, 12 animating: janky frames | **0 %** (0–1.1) | — |
-| UI thread, 12 animating: 99th-percentile frame time | 36 ms (34–36) | — |
-| Longest JS-thread stall: no document → 12 mounting → 12 animating | 26 → 30 → **27 ms** | 10.6 → 9.4 → **9.3 ms** |
-| JS frame callbacks/s: no document → 12 animating | 30 → 30² | 60 → **60** |
-| Named-value updates/s delivered to 12 documents | 30² | **60** |
+|                                                                   | Android (emulator, API 37)       | iOS (simulator, iPhone 17)        |
+| ----------------------------------------------------------------- | -------------------------------- | --------------------------------- |
+| 12 documents mounted → all loaded                                 | **65 ms** (49–75)                | **128 ms** (33–158)               |
+| Same, first launch after install                                  | 72 ms                            | 839 ms³                           |
+| Load per document                                                 | 14 ms (13–18), background thread | 0.2 ms (bundled file), background |
+| Decode + validate per document                                    | 6 ms (5.5–10), background thread | 2.8 ms (1.9–3.5), main thread¹    |
+| UI thread, 12 animating: janky frames                             | **0 %** (0–1.1)                  | —                                 |
+| UI thread, 12 animating: 99th-percentile frame time               | 36 ms (34–36)                    | —                                 |
+| Longest JS-thread stall: no document → 12 mounting → 12 animating | 26 → 30 → **27 ms**              | 10.6 → 9.4 → **9.3 ms**           |
+| JS frame callbacks/s: no document → 12 animating                  | 30 → 30²                         | 60 → **60**                       |
+| Named-value updates/s delivered to 12 documents                   | 30²                              | **60**                            |
 
 What this shows: loading, decoding and validation never run on the JS thread, and documents animate
 on the native side. A dozen animating documents leave the JS thread as responsive as an empty
@@ -347,20 +357,20 @@ screen, and named values reach all twelve at the frame rate.
 Measured with `yarn measure:size` (`scripts/measure-size.ts`) on release builds of the bare demo,
 built with and without the library's native part (same JS, so the difference is the library):
 
-| | App without → with the library: download | on device | **Library adds** |
-|---|---|---|---|
-| **Android** arm64, R8 on | 6.39 → 7.72 MB | 16.71 → 19.38 MB | **+1.3 MB download / +2.7 MB on device** |
-| Android arm64, R8 off | 9.57 → 16.81 MB | 26.23 → 46.54 MB | +7.2 MB / +20.3 MB |
-| **iOS** arm64 | 5.94 → 19.65 MB | 21.12 → 59.34 MB | **+13.7 MB download / +38.2 MB on device** |
+|                          | App without → with the library: download | on device        | **Library adds**                           |
+| ------------------------ | ---------------------------------------- | ---------------- | ------------------------------------------ |
+| **Android** arm64, R8 on | 6.39 → 7.72 MB                           | 16.71 → 19.38 MB | **+1.3 MB download / +2.7 MB on device**   |
+| Android arm64, R8 off    | 9.57 → 16.81 MB                          | 26.23 → 46.54 MB | +7.2 MB / +20.3 MB                         |
+| **iOS** arm64            | 5.94 → 19.65 MB                          | 21.12 → 59.34 MB | **+13.7 MB download / +38.2 MB on device** |
 
 How each number is obtained:
 
 - **Android** is sized as Google Play serves it. The release App Bundle goes through Google's
   [bundletool](https://developer.android.com/tools/bundletool) for one arm64 phone:
-  `get-size total` gives the *download*, and the split APKs bundletool would install for that phone
-  give the size *on device*. That figure is the APKs only; Android adds compiled-code caches on top.
+  `get-size total` gives the _download_, and the split APKs bundletool would install for that phone
+  give the size _on device_. That figure is the APKs only; Android adds compiled-code caches on top.
 - **iOS** is a Release archive for devices (`xcodebuild archive`), whose binaries Xcode strips as
-  for the App Store. *On device* is the `.app`'s bytes; *download* is a `zip -9` of it. That is a
+  for the App Store. _On device_ is the `.app`'s bytes; _download_ is a `zip -9` of it. That is a
   **lower bound**: the App Store encrypts the executable, and encrypted bytes do not compress, so
   the real figure (App Store Connect's App Thinning report) can be higher.
 

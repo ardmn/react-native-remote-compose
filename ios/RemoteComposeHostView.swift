@@ -113,9 +113,15 @@ public final class RemoteComposeHostView: UIView {
     let current = generation
     var rejected = false
     let start = DispatchTime.now().uptimeNanoseconds
+    var playbackFailures = PlaybackFailures()
     let onEvent: (RemoteComposePlayerEvent) -> Void = { [weak self] event in
-      guard let action = ActionEvents.make(event) else { return }
-      self?.onAction?(action)
+      guard let self else { return }
+      if let action = ActionEvents.make(event) {
+        onAction?(action)
+      }
+      if generation == current, let error = playbackFailures.error(for: event) {
+        onError?(error)
+      }
     }
     let onError: (RemoteComposePlayerError) -> Void = { [weak self] error in
       guard let self, generation == current else { return }

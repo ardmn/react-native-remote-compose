@@ -96,7 +96,7 @@ const HINTS: readonly Hint[] = [
     codes: ['document'],
     when: /does not match the document's type/,
     fixes: [
-      "Pass the type the document declares: { type: 'color', value: '#…' } for colors, a number for floats and integers, true/false for booleans (integer variables), a string for text. On iOS, 64-bit (long) variables cannot be set: rc-players' iOS controller has no setter for them.",
+      "Pass the type the document declares: { type: 'color', value: '#…' } for colors, a number for floats, integers and longs, true/false for booleans (integer variables), a string for text.",
       'The onLoad event lists the names the document declares.',
     ],
   },
@@ -113,6 +113,14 @@ const HINTS: readonly Hint[] = [
     when: /typeface|font family/i,
     fixes: [
       'The document names a font the player does not have. Use a system family or embed the font in the document.',
+    ],
+  },
+  {
+    codes: ['document'],
+    when: /drawn incompletely/i,
+    fixes: [
+      'The player skipped part of the document; the message says why. Simplify or fix that part of it.',
+      'Reported once per document, although it may happen on every frame.',
     ],
   },
 ];

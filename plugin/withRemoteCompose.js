@@ -10,7 +10,7 @@ const pkg = require('../package.json');
 
 /**
  * Lowest versions the native side needs:
- * - Kotlin 2.3: rc-players is compiled with Kotlin 2.4; a 2.2 compiler cannot read its metadata
+ * - Kotlin 2.3: rc-players brings in kotlin-stdlib 2.4; a 2.2 compiler cannot read its metadata
  *   ("can read versions up to 2.3.0"), and React Native's default is 2.2.
  * - iOS 15.1: the podspec's floor.
  */
