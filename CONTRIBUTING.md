@@ -94,11 +94,11 @@ suppressed on the narrowest element with the reason next to it:
 | --- | --- | --- | --- |
 | TypeScript | ESLint with typescript-eslint `strictTypeChecked` | `yarn lint` | none |
 | TypeScript | `tsc` (`strict`, `noUncheckedIndexedAccess`) | `yarn typecheck` | none |
-| All workspaces | knip 6.45.1 (unused files, exports, dependencies) | `yarn knip` | `ignoreDependencies` in `knip.jsonc`; `@knipignore` on single exports |
-| Kotlin | ktlint 1.8.0 | `ktlint "android/src/**/*.kt" "!android/src/main/java/com/remotecompose/contract/**" "tools/remote-compose-json/**/*.kt" "tools/remote-compose-json/*.kts"` | none |
+| All workspaces | knip 6.56.0 (unused files, exports, dependencies) | `yarn knip` | `ignoreDependencies` in `knip.jsonc`; `@knipignore` on single exports |
+| Kotlin | ktlint 2.0.0 | `ktlint "android/src/**/*.kt" "!android/src/main/java/com/remotecompose/contract/**" "tools/remote-compose-json/**/*.kt" "tools/remote-compose-json/*.kts"` | none |
 | Kotlin | detekt 1.23.8 | `detekt --build-upon-default-config --config detekt.yml --input android/src,tools/remote-compose-json/src --excludes '**/contract/**'` | none |
 | Android | Android Lint | `example/android/gradlew -p example/android :react-native-remote-compose:lintDebug -PremoteComposeStrictLint=true` | none |
-| Swift | SwiftFormat 0.64.7 | `swiftformat --lint ios` | none |
+| Swift | SwiftFormat 0.64.8 | `swiftformat --lint ios` | none |
 | Swift | SwiftLint 0.65.1 | `swiftlint lint --strict` | none |
 | Secrets | gitleaks 8.30.1, every commit reachable from `HEAD` | `gitleaks git --config .gitleaks.toml --log-opts="--diff-merges=separate HEAD" .` | allowlist in `.gitleaks.toml` |
 | Dependencies | OSV-Scanner | `osv-scanner scan --config=osv-scanner.toml --lockfile=yarn.lock --lockfile=example/Gemfile.lock --lockfile=example/android/app/gradle.lockfile --lockfile=tools/remote-compose-json/gradle.lockfile` | `osv-scanner.toml` |

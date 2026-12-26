@@ -9,6 +9,20 @@ Jest (@jest/reporters, jest-config) to find test files in this repository; never
 library or the apps. Upgrading needs Jest to move to glob 14."""
 
 [[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-02-17
+reason = """glob <14.0.6 (no brace-expansion limit on `ignore` patterns, so a crafted one burns CPU).
+Dev tooling only, the same callers as GHSA-3g3m-2fjr-6pw4 above: they pass ignore patterns from this
+repository, never from outside. Upgrading needs them to move to glob 14."""
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-02-17
+reason = """minimatch <11.0.8 (`minimatch.escape()` leaves a leading `!` or `#` unescaped, so an escaped
+name can match other paths). Dev tooling only: ESLint, Jest, glob and Expo CLI match patterns and
+file names of this repository; never shipped in the library or the apps."""
+
+[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-02-17
 reason = """minimatch <11.0.1 (DoS via crafted glob pattern). Dev tooling only: ESLint, typescript-eslint

@@ -4,7 +4,7 @@
  * Windows; only iOS steps need macOS. A command's output goes to a log file as it runs, and a
  * failing command stops the script with a message that names the log and what to do.
  */
-import crossSpawn from 'cross-spawn';
+import { spawnSync } from 'cross-spawn';
 import {
   closeSync,
   existsSync,
@@ -84,7 +84,7 @@ export function run(
 ): string {
   const logFd = options.log ? openSync(options.log, 'w') : undefined;
   try {
-    const result = crossSpawn.sync(command, [...args], {
+    const result = spawnSync(command, [...args], {
       cwd: options.cwd ?? ROOT,
       env: { ...process.env, ANDROID_HOME: ANDROID_SDK, ...options.env },
       stdio:
