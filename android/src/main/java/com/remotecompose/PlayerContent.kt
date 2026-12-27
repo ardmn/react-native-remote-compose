@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import com.remotecompose.contract.ContractEvent
 import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
+import com.remotecompose.contract.NamedValueType
 import com.remotecompose.contract.Theme
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
@@ -25,9 +26,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
  */
 @Stable
 internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
-    private var document by mutableStateOf<PreparedDocument?>(null)
+    private var shown by mutableStateOf<ShownDocument?>(null)
     private var theme by mutableStateOf(RcPlayerTheme.System)
-    private val namedValues = mutableStateMapOf<String, RcNamedValue>()
     private var playbackFailures = PlaybackFailures()
 
     /** The last loaded document, shown or refused. */
@@ -36,10 +36,9 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     /** Replaces the document with a newly loaded one, or with none. [update] shows it. */
     @MainThread
     fun load(prepared: PreparedDocument?) {
-        namedValues.clear()
         playbackFailures = PlaybackFailures()
         loaded = prepared
-        document = null
+        shown = null
     }
 
     /**
@@ -50,17 +49,19 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     @MainThread
     fun update(previous: RemoteComposeProps?, props: RemoteComposeProps, isLoading: Boolean): List<ContractEvent> {
         val candidate = loaded ?: return emptyList()
-        val wasShown = document != null
+        val shownBefore = shown
         if (previous == null || (props.lenient != previous.lenient && !isLoading)) {
             val refusal = candidate.refusal(props.lenient)
-            document = candidate.takeIf { refusal == null }
-            if (refusal != null) return listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
+            if (refusal != null) {
+                shown = null
+                return listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
+            }
+            if (shownBefore == null) shown = ShownDocument(candidate)
         }
-        val previousValues = previous?.namedValues.orEmpty()
+        val document = shown ?: return emptyList()
         return when {
-            document == null -> emptyList()
-            !wasShown -> setHostValues(props.namedValues, previous = emptyList()) + candidate.loadEvent()
-            props.namedValues != previousValues -> setHostValues(props.namedValues, previousValues)
+            shownBefore == null -> document.setHostValues(props.namedValues) + candidate.loadEvent()
+            props.namedValues != previous?.namedValues -> document.setHostValues(props.namedValues)
             else -> emptyList()
         }
     }
@@ -79,40 +80,49 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
             }
     }
 
+    @Composable
+    fun Content(onEvent: (RcPlayerEvent) -> Unit) {
+        val document = shown ?: return
+        RcComposePlayer(
+            document = document.prepared.document,
+            modifier = Modifier.fillMaxSize(),
+            theme = theme,
+            namedValues = document.namedValues,
+            onEvent = onEvent,
+            typefaces = typefaces
+        )
+    }
+}
+
+/**
+ * [prepared] on screen, with the host values it was last given. They are its own: the player of the
+ * document before still watches the old ones, and throws on a value of another type.
+ */
+@Stable
+private class ShownDocument(val prepared: PreparedDocument) {
+    val namedValues = mutableStateMapOf<String, RcNamedValue>()
+
+    /** The values of a wrong type among those it was last given, by name. */
+    private var wrongTypes: Map<String, NamedValueType> = emptyMap()
+
     /**
-     * Writes the host values the shown document declares with a compatible type and returns an
-     * error for each it declares with an incompatible type (the player would throw on those),
-     * unless the [previous] values had the same error.
+     * Writes the values the document declares with a compatible type and returns an error for each
+     * it declares with an incompatible type (the player would throw on those), unless the values it
+     * was given before had the same error.
      */
-    private fun setHostValues(values: List<HostValue>, previous: List<HostValue>): List<ErrorEvent> {
-        val capabilities = document?.capabilities ?: return emptyList()
-        val resolution = resolveHostValues(values, capabilities)
+    fun setHostValues(values: List<HostValue>): List<ErrorEvent> {
+        val resolution = resolveHostValues(values, prepared.capabilities)
         namedValues.keys.retainAll(resolution.values.keys)
         for ((name, value) in resolution.values) {
             if (namedValues[name] != value) namedValues[name] = value
         }
-        val newMismatches =
-            resolution.mismatches.filter { value ->
-                previous.none { it.name == value.name && it.type == value.type }
-            }
+        val newMismatches = resolution.mismatches.filter { wrongTypes[it.name] != it.type }
+        wrongTypes = resolution.mismatches.associate { it.name to it.type }
         return newMismatches.map { value ->
             ErrorEvent(
                 code = ErrorCode.DOCUMENT,
                 message = "Named value '${value.name}' (${value.type.wireValue}) does not match the document's type"
             )
         }
-    }
-
-    @Composable
-    fun Content(onEvent: (RcPlayerEvent) -> Unit) {
-        val shown = document ?: return
-        RcComposePlayer(
-            document = shown.document,
-            modifier = Modifier.fillMaxSize(),
-            theme = theme,
-            namedValues = namedValues,
-            onEvent = onEvent,
-            typefaces = typefaces
-        )
     }
 }

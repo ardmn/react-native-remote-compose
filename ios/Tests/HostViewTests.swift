@@ -78,7 +78,7 @@ final class HostViewTests: XCTestCase {
     loadEnded = nil
   }
 
-  func testANewConfigurationDuringALoadReportsNothingForTheOldDocument() async {
+  func testANewConfigurationDuringALoadGivesTheOldDocumentNoneOfTheNewValues() async {
     start()
     await load { update(.number, number) }
 
@@ -210,5 +210,33 @@ final class HostViewTests: XCTestCase {
 
     XCTAssertEqual(errors.count, 1)
     XCTAssertTrue(errors.first?.message.contains("not renderable") == true)
+  }
+
+  func testAWrongTypeAfterARequestForAnotherDocumentIsReported() async {
+    let anotherText = RemoteComposeNamedValue(
+      name: "value", valueType: .string, text: "three", number: 0
+    )
+    start()
+    await load { update(.number, number) }
+
+    // The values given with the source wait for its document; the next ones reach both.
+    update(.text, text)
+    XCTAssertEqual(errors, [])
+    update(.text, anotherText)
+
+    XCTAssertEqual(errors.count, 1)
+  }
+
+  func testADocumentShownAgainReportsItsWrongTypesAgain() async {
+    start()
+    await load { update(.needsLenient, text, lenient: true) }
+    XCTAssertEqual(errors.count, 1)
+
+    update(.needsLenient, text, lenient: false)
+    XCTAssertEqual(errors.count, 2)
+    update(.needsLenient, text, lenient: true)
+
+    XCTAssertEqual(errors.count, 3)
+    XCTAssertEqual(loadedByteLengths.count, 2)
   }
 }

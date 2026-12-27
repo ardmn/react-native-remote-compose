@@ -176,10 +176,10 @@ final class HostValueOverridesTests: XCTestCase {
   private let title = HostValue.text(name: "title", value: "Hi")
 
   func testAValueNoLongerPassedIsCleared() {
-    XCTAssertEqual(overrides.apply([start, title], previous: [], to: writer), [])
+    XCTAssertEqual(overrides.apply([start, title], to: writer), [])
     XCTAssertEqual(writer.values, ["USER:start": "5", "USER:title": "Hi"])
 
-    XCTAssertEqual(overrides.apply([title], previous: [], to: writer), [])
+    XCTAssertEqual(overrides.apply([title], to: writer), [])
 
     XCTAssertEqual(writer.values, ["USER:title": "Hi"])
   }
@@ -187,32 +187,32 @@ final class HostValueOverridesTests: XCTestCase {
   func testAValueReplacedByOneOfAWrongTypeIsCleared() {
     let text = HostValue.text(name: "start", value: "Hi")
 
-    _ = overrides.apply([start], previous: [], to: writer)
+    _ = overrides.apply([start], to: writer)
 
-    XCTAssertEqual(overrides.apply([text], previous: [], to: writer), [text])
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
     XCTAssertEqual(writer.values, [:])
   }
 
   func testAValueStaysWhenOnlyTheSpellingOfItsNameChanges() {
     let qualified = HostValue.float(name: "USER:start", value: 6)
 
-    _ = overrides.apply([start], previous: [], to: writer)
-    _ = overrides.apply([qualified], previous: [], to: writer)
+    _ = overrides.apply([start], to: writer)
+    _ = overrides.apply([qualified], to: writer)
     XCTAssertEqual(writer.values, ["USER:start": "6"])
 
-    _ = overrides.apply([start, qualified], previous: [], to: writer)
-    _ = overrides.apply([start], previous: [], to: writer)
+    _ = overrides.apply([start, qualified], to: writer)
+    _ = overrides.apply([start], to: writer)
     XCTAssertEqual(writer.values, ["USER:start": "5"])
 
-    _ = overrides.apply([], previous: [], to: writer)
+    _ = overrides.apply([], to: writer)
     XCTAssertEqual(writer.values, [:])
   }
 
   func testAVariableDeclaredWithoutADomainIsWrittenAndCleared() {
-    _ = overrides.apply([.float(name: "now", value: 7)], previous: [], to: writer)
+    _ = overrides.apply([.float(name: "now", value: 7)], to: writer)
     XCTAssertEqual(writer.values, ["now": "7"])
 
-    _ = overrides.apply([], previous: [], to: writer)
+    _ = overrides.apply([], to: writer)
     XCTAssertEqual(writer.values, [:])
   }
 
@@ -220,21 +220,30 @@ final class HostValueOverridesTests: XCTestCase {
     let wrongType = HostValue.float(name: "title", value: 1)
     let undeclared = HostValue.float(name: "other", value: 1)
 
-    XCTAssertEqual(overrides.apply([wrongType, undeclared], previous: [], to: writer), [wrongType])
+    XCTAssertEqual(overrides.apply([wrongType, undeclared], to: writer), [wrongType])
     XCTAssertEqual(writer.values, [:])
   }
 
-  func testAWrongTypeIsReturnedUnlessThePreviousValuesHadTheSame() {
+  func testAWrongTypeIsReturnedAgainOnlyAfterTheValueWasRightOrGone() {
     let text = HostValue.text(name: "start", value: "Hi")
     let anotherText = HostValue.text(name: "start", value: "Ho")
-    let color = HostValue.color(name: "start", argb: 1)
-    let textForNow = HostValue.text(name: "now", value: "Hi")
 
-    XCTAssertEqual(overrides.apply([text], previous: [], to: writer), [text])
-    XCTAssertEqual(overrides.apply([anotherText, title], previous: [text], to: writer), [])
-    XCTAssertEqual(overrides.apply([color], previous: [anotherText, title], to: writer), [color])
-    XCTAssertEqual(overrides.apply([text, textForNow], previous: [text], to: writer), [textForNow])
-    XCTAssertEqual(overrides.apply([text], previous: [start], to: writer), [text])
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
+    XCTAssertEqual(overrides.apply([anotherText, title], to: writer), [])
+    XCTAssertEqual(overrides.apply([start], to: writer), [])
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
+    XCTAssertEqual(overrides.apply([], to: writer), [])
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
+  }
+
+  func testAnotherWrongTypeAndTheSameOneOfAnotherValueAreReturned() {
+    let text = HostValue.text(name: "start", value: "Hi")
+    let color = HostValue.color(name: "start", argb: 1)
+    let colorForNow = HostValue.color(name: "now", argb: 1)
+
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
+    XCTAssertEqual(overrides.apply([color], to: writer), [color])
+    XCTAssertEqual(overrides.apply([color, colorForNow], to: writer), [colorForNow])
   }
 }
 

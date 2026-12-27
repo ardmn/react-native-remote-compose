@@ -17,6 +17,9 @@ import org.junit.Test
 /** A document that cannot be drawn whole reports it to JS once, whatever happens while it plays. */
 class PlaybackFailuresSpaceTest {
     private val content = PlayerContent(RcTypefaceLoader.Default)
+
+    /** The props that the view has: null when a document has just been loaded. */
+    private var props: RemoteComposeProps? = null
     private val first = preparedDocument(byteLength = 1)
     private val second = preparedDocument(byteLength = 2)
 
@@ -86,7 +89,7 @@ class PlaybackFailuresSpaceTest {
 
     @Test
     fun `lenient shows and hides a document with an operation that is not drawn`() {
-        content.load(incomplete)
+        load(incomplete)
 
         assertEquals(refusalOf("AddMesh2D"), check(lenient = false))
         assertFalse(isShown())
@@ -110,7 +113,7 @@ class PlaybackFailuresSpaceTest {
 
     @Test
     fun `lenient does not show a document with an operation the player does not know`() {
-        content.load(unknown)
+        load(unknown)
 
         for (lenient in listOf(false, true)) {
             assertEquals(ErrorCode.DOCUMENT, (check(lenient) as? ErrorEvent)?.code)
@@ -122,7 +125,7 @@ class PlaybackFailuresSpaceTest {
     fun `a new load hides the old document until it is checked`() {
         show(first)
 
-        content.load(second)
+        load(second)
         assertFalse(isShown())
 
         assertEquals(second.loadEvent(), check(lenient = false))
@@ -131,7 +134,7 @@ class PlaybackFailuresSpaceTest {
 
     @Test
     fun `a failure is not reported again after the document was refused in between`() {
-        content.load(incomplete)
+        load(incomplete)
         check(lenient = true)
         fail()
 
@@ -157,31 +160,41 @@ class PlaybackFailuresSpaceTest {
     fun `nothing is shown or reported once no document is loaded`() {
         show(first)
 
-        content.load(null)
+        load(null)
 
         assertNull(check(lenient = true))
         assertFalse(isShown())
     }
 
     /** The only event of a check without host values, or null. */
-    private fun check(lenient: Boolean): ContractEvent? = content
-        .update(previous = null, RemoteComposeProps(lenient = lenient), isLoading = false)
-        .also { assertTrue(it.size <= 1) }
-        .firstOrNull()
+    private fun check(lenient: Boolean): ContractEvent? =
+        update(RemoteComposeProps(lenient = lenient)).also { assertTrue(it.size <= 1) }.firstOrNull()
 
     /** Only a shown document tells that a text does not fit its number. */
     private fun isShown(): Boolean {
-        val text = listOf(HostValue.TextValue("number", "text"))
-        val events =
-            content.update(RemoteComposeProps(), RemoteComposeProps(namedValues = text), isLoading = false)
+        val before = props ?: return false
+        val events = update(before.copy(namedValues = listOf(HostValue.TextValue("number", "text"))))
+        update(before)
         return events.isNotEmpty()
+    }
+
+    private fun load(document: PreparedDocument?) {
+        content.load(document)
+        props = null
+    }
+
+    /** As the view does: the first props after a load have none before them. */
+    private fun update(next: RemoteComposeProps): List<ContractEvent> {
+        val events = content.update(props, next, isLoading = false)
+        props = next
+        return events
     }
 
     private fun fail(reason: String = "too many operations"): ErrorEvent? =
         content.errorFor(RcPlayerEvent.PlaybackFailure(reason))
 
     private fun show(document: PreparedDocument) {
-        content.load(document)
+        load(document)
         assertEquals(document.loadEvent(), check(lenient = false))
     }
 }
