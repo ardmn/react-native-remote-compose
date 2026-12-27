@@ -4,17 +4,17 @@
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
 ignoreUntil = 2027-02-17
-reason = """glob <14.0.2 (AbortSignal timeout bypass during traversal). Dev tooling only: Jest
-(@jest/reporters, jest-config, jest-runtime) finds test files with it and react-native-builder-bob the
-sources it compiles, all of this repository; none passes a signal, and glob is not shipped in the library
-or the apps. Upgrading needs both to move to glob 14."""
+reason = """glob <13.0.7 and 14.0.0 to 14.0.1 (AbortSignal timeout bypass during traversal). The one
+affected is 10.5.0, which babel-plugin-istanbul 8 brings through test-exclude 7. Dev tooling only: Jest's
+coverage finds files of this repository with it, passes no signal, and it is not shipped in the library
+or the apps. Remove this once test-exclude moves to a fixed glob."""
 
 [[IgnoredVulns]]
 id = "GHSA-qxr8-q827-836c"
 ignoreUntil = 2027-02-17
 reason = """glob <14.0.6 (no brace-expansion limit on `ignore` patterns, so a crafted one burns CPU).
-Dev tooling only, the same callers as GHSA-3g3m-2fjr-6pw4 above: they pass ignore patterns from this
-repository, never from outside. Upgrading needs them to move to glob 14."""
+Dev tooling only: Jest (@jest/reporters, jest-config, jest-runtime) and react-native-builder-bob pass
+ignore patterns from this repository, never from outside. Upgrading needs them to move to glob 14."""
 
 [[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
