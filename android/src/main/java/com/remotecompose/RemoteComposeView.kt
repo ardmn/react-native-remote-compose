@@ -93,8 +93,11 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
         val previous = committedProps
         committedProps = props
         content.setTheme(props.theme)
-        if (previous == null || props.source != previous.source || props.lenient != previous.lenient) {
-            load(props)
+        if (previous == null || props.source != previous.source) {
+            load(props.source)
+        } else if (props.lenient != previous.lenient && loadJob?.isActive != true) {
+            // A load in progress applies the latest props itself when it ends.
+            showLoaded(props)
         } else {
             reportMismatches(content.setHostValues(props.namedValues))
         }
@@ -103,11 +106,10 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
     // endregion
 
     @MainThread
-    private fun load(props: RemoteComposeProps) {
+    private fun load(source: DocumentSource?) {
         loadJob?.cancel()
-        val source = props.source
         if (source == null) {
-            content.show(prepared = null, source = null)
+            content.load(null)
             return
         }
         val context = reactContext.applicationContext
@@ -115,20 +117,26 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
             scope.launch {
                 val prepared =
                     try {
-                        prepareDocument(context, source, props.lenient, typefaces)
+                        prepareDocument(context, source, typefaces)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: RemoteComposeException) {
                         Log.w(TAG, "Remote Compose document failed", e)
-                        content.show(prepared = null, source = source)
+                        content.load(null)
                         emit(ErrorEvent(code = e.code, message = e.message.orEmpty()))
                         return@launch
                     }
-                content.show(prepared, source)
-                // The latest values: they may have changed while the document loaded.
-                reportMismatches(content.setHostValues(committedProps?.namedValues.orEmpty()))
-                emit(prepared.loadEvent())
+                content.load(prepared)
+                // The latest props: they may have changed while the document loaded.
+                committedProps?.let(::showLoaded)
             }
+    }
+
+    @MainThread
+    private fun showLoaded(props: RemoteComposeProps) {
+        val event = content.check(props.lenient) ?: return
+        reportMismatches(content.setHostValues(props.namedValues))
+        emit(event)
     }
 
     private fun reportMismatches(mismatches: List<HostValue>) {

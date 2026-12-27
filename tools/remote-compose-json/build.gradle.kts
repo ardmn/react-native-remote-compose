@@ -11,7 +11,6 @@ sourceSets.main {
     kotlin.srcDir("../../android/src/main/java")
     kotlin.include(
         "com/remotecompose/JsonDocuments.kt",
-        "com/remotecompose/UserDomain.kt",
         "com/remotecompose/tools/**"
     )
 }

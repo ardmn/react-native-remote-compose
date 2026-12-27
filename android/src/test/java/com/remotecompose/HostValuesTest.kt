@@ -63,7 +63,7 @@ class HostValuesTest {
             mapOf("USER:start" to RcNamedValue.FloatValue(2f)),
             resolveHostValues(listOf(bare, qualified), document).values
         )
-        assertEquals(resolveHostValues(listOf(bare), document).values.keys, setOf("USER:start"))
+        assertEquals(setOf("USER:start"), resolveHostValues(listOf(bare), document).values.keys)
     }
 
     @Test

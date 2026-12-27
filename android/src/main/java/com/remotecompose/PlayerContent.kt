@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.remotecompose.contract.ContractEvent
+import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
 import com.remotecompose.contract.Theme
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
@@ -26,17 +28,30 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     private var document by mutableStateOf<PreparedDocument?>(null)
     private var theme by mutableStateOf(RcPlayerTheme.System)
     private val namedValues = mutableStateMapOf<String, RcNamedValue>()
-    private var playbackFailures = PlaybackFailures(source = null)
+    private var playbackFailures = PlaybackFailures()
+
+    /** The last loaded document, shown or refused. */
+    private var loaded: PreparedDocument? = null
+
+    /** Replaces the document with a newly loaded one, or with none. [check] shows it. */
+    @MainThread
+    fun load(prepared: PreparedDocument?) {
+        namedValues.clear()
+        playbackFailures = PlaybackFailures()
+        loaded = prepared
+        document = null
+    }
 
     /**
-     * Shows [prepared], or nothing. The document from the same [source], checked again after
-     * `lenient` changed, does not report its playback failure a second time.
+     * Shows the loaded document, or nothing when the player refuses it with [lenient]. Returns the
+     * event to emit: that it loaded, or why it was refused; null when no document is loaded.
      */
     @MainThread
-    fun show(prepared: PreparedDocument?, source: DocumentSource?) {
-        namedValues.clear()
-        if (source != playbackFailures.source) playbackFailures = PlaybackFailures(source)
-        document = prepared
+    fun check(lenient: Boolean): ContractEvent? {
+        val candidate = loaded ?: return null
+        val refusal = candidate.refusal(lenient)
+        document = candidate.takeIf { refusal == null }
+        return if (refusal == null) candidate.loadEvent() else ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal)
     }
 
     /** The error to emit for [event] of the shown document, or null: see [PlaybackFailures]. */
