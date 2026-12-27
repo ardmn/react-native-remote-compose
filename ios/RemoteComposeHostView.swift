@@ -113,7 +113,7 @@ public final class RemoteComposeHostView: UIView {
     switch result {
     case let .success(data):
       let document = LoadedDocument(
-        generation: loaded, data: data, configuration: props.configuration
+        generation: loaded, data: data, configuration: props.configuration, replacing: document
       )
       self.document = document
       let decodeMs = build(document)
@@ -169,7 +169,7 @@ public final class RemoteComposeHostView: UIView {
     _ document: LoadedDocument, loadMs: Double, decodeMs: Double, values: [HostValue]
   ) {
     guard !document.isRejected else { return }
-    document.hostValues = HostValueOverrides()
+    document.hostValues.forgetWrongTypes()
     applyHostValues(values, to: document)
     onLoad?(
       RemoteComposeLoadEvent(

@@ -83,6 +83,7 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     @Composable
     fun Content(onEvent: (RcPlayerEvent) -> Unit) {
         val document = shown ?: return
+        // The player keeps its state for an equal document, as on iOS: the same bytes play on.
         RcComposePlayer(
             document = document.prepared.document,
             modifier = Modifier.fillMaxSize(),
@@ -116,13 +117,18 @@ private class ShownDocument(val prepared: PreparedDocument) {
         for ((name, value) in resolution.values) {
             if (namedValues[name] != value) namedValues[name] = value
         }
-        val newMismatches = resolution.mismatches.filter { wrongTypes[it.name] != it.type }
-        wrongTypes = resolution.mismatches.associate { it.name to it.type }
-        return newMismatches.map { value ->
-            ErrorEvent(
-                code = ErrorCode.DOCUMENT,
-                message = "Named value '${value.name}' (${value.type.wireValue}) does not match the document's type"
-            )
+        val mismatches = mutableMapOf<String, NamedValueType>()
+        val errors = mutableListOf<ErrorEvent>()
+        for (value in resolution.mismatches) {
+            mismatches[value.name] = value.type
+            if (wrongTypes[value.name] != value.type) errors += wrongTypeError(value)
         }
+        wrongTypes = mismatches
+        return errors
     }
+
+    private fun wrongTypeError(value: HostValue) = ErrorEvent(
+        code = ErrorCode.DOCUMENT,
+        message = "Named value '${value.name}' (${value.type.wireValue}) does not match the document's type"
+    )
 }

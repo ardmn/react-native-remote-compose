@@ -12,6 +12,7 @@ import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /** What each change of props does to the loaded document, with and without another one loading. */
@@ -175,6 +176,19 @@ class PlayerContentUpdateTest {
         update(strict, expected = listOf(complete.loadEvent()))
 
         update(lenient.copy(namedValues = text), expected = listOf(wrongType))
+    }
+
+    @Test
+    fun `a document that stays shown with another lenient keeps its host values`() {
+        val complete = preparedDocument(byteLength = 2)
+        load(complete)
+        update(strict.copy(namedValues = number), expected = listOf(complete.loadEvent()))
+        val valuesBefore = playerValues
+
+        update(lenient.copy(namedValues = number), expected = emptyList())
+        update(lenient.copy(namedValues = anotherNumber), expected = emptyList())
+
+        assertSame(valuesBefore, playerValues)
     }
 
     @Test

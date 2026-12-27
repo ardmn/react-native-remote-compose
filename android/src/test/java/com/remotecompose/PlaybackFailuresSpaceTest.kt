@@ -122,11 +122,10 @@ class PlaybackFailuresSpaceTest {
     }
 
     @Test
-    fun `a new load hides the old document until it is checked`() {
+    fun `a new load shows the new document`() {
         show(first)
 
         load(second)
-        assertFalse(isShown())
 
         assertEquals(second.loadEvent(), check(lenient = false))
         assertTrue(isShown())

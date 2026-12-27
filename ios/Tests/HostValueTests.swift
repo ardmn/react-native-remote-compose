@@ -236,6 +236,16 @@ final class HostValueOverridesTests: XCTestCase {
     XCTAssertEqual(overrides.apply([text], to: writer), [text])
   }
 
+  func testAValueRemovedWhileItsDocumentWasHiddenIsGivenBack() {
+    let text = HostValue.text(name: "now", value: "Hi")
+    XCTAssertEqual(overrides.apply([start, text], to: writer), [text])
+
+    overrides.forgetWrongTypes()
+
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
+    XCTAssertEqual(writer.values, [:])
+  }
+
   func testAnotherWrongTypeAndTheSameOneOfAnotherValueAreReturned() {
     let text = HostValue.text(name: "start", value: "Hi")
     let color = HostValue.color(name: "start", argb: 1)

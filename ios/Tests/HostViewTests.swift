@@ -67,6 +67,19 @@ final class HostViewTests: XCTestCase {
     )
   }
 
+  /// What the player built for the document on screen; it builds another one to start afresh.
+  private var playerContent: UIViewController? {
+    (view.subviews.first?.next as? UIViewController)?.children.first
+  }
+
+  /// The address of a new file with the document.
+  private func uriOfCopy(of document: Document) throws -> String {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try XCTUnwrap(Data(base64Encoded: document.rawValue)).write(to: file)
+    addTeardownBlock { try FileManager.default.removeItem(at: file) }
+    return file.absoluteString
+  }
+
   /// Makes the change and waits for the end of the load it starts.
   private func load(_ change: () -> Void) async {
     let expectation = expectation(description: "onLoad or onError")
@@ -238,5 +251,33 @@ final class HostViewTests: XCTestCase {
 
     XCTAssertEqual(errors.count, 3)
     XCTAssertEqual(loadedByteLengths.count, 2)
+  }
+
+  func testTheSameBytesFromAnotherSourcePlayOn() async throws {
+    let first = try uriOfCopy(of: .number)
+    let second = try uriOfCopy(of: .number)
+    start()
+    await load { update(uri: first) }
+    let playing = try XCTUnwrap(playerContent)
+
+    await load { update(uri: second) }
+
+    XCTAssertTrue(playerContent === playing)
+    XCTAssertEqual(loadedByteLengths, [Document.number.byteLength, Document.number.byteLength])
+  }
+
+  func testOtherBytesGetAControllerOfTheirOwn() throws {
+    func loaded(_ document: Document, replacing previous: LoadedDocument? = nil) throws
+      -> LoadedDocument
+    {
+      try LoadedDocument(
+        generation: 0, data: XCTUnwrap(Data(base64Encoded: document.rawValue)),
+        configuration: .init(), replacing: previous
+      )
+    }
+    let shown = try loaded(.number)
+
+    XCTAssertTrue(try loaded(.number, replacing: shown).controller === shown.controller)
+    XCTAssertFalse(try loaded(.text, replacing: shown).controller === shown.controller)
   }
 }

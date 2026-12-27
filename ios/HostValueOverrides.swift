@@ -7,25 +7,33 @@ struct HostValueOverrides {
   /// By the app's names.
   private var wrongTypes: [String: RemoteComposeNamedValueType] = [:]
 
+  /// A document that is shown again reports all its wrong types again.
+  mutating func forgetWrongTypes() {
+    wrongTypes = [:]
+  }
+
   /// Writes the values the shown document declares, clears every other one written before, and
   /// returns those whose declared type they cannot drive, unless the values before had the same
   /// error. Undeclared names are skipped: one set of values can serve many documents.
   mutating func apply(_ values: [HostValue], to writer: some NamedValueWriter) -> [HostValue] {
     let declared = Set(writer.names)
     var written: Set<String> = []
-    var mismatches: [HostValue] = []
+    var mismatches: [String: RemoteComposeNamedValueType] = [:]
+    var newMismatches: [HostValue] = []
     for value in values {
       guard let declaredName = UserDomain.declaredName(for: value.name, in: declared) else { continue }
       if value.apply(to: writer) {
         written.insert(declaredName)
       } else {
-        mismatches.append(value)
+        mismatches[value.name] = value.type
+        if wrongTypes[value.name] != value.type {
+          newMismatches.append(value)
+        }
       }
     }
     names.subtracting(written).forEach { writer.clear($0) }
     names = written
-    let newMismatches = mismatches.filter { wrongTypes[$0.name] != $0.type }
-    wrongTypes = Dictionary(mismatches.map { ($0.name, $0.type) }, uniquingKeysWith: { $1 })
+    wrongTypes = mismatches
     return newMismatches
   }
 }
