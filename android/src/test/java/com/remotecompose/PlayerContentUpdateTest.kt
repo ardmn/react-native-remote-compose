@@ -67,6 +67,22 @@ class PlayerContentUpdateTest {
     }
 
     @Test
+    fun `a document refused together with new host values reports only the refusal`() {
+        load(lenient, expected = listOf(document.loadEvent()))
+
+        assertUpdate(lenient, strict.copy(namedValues = text), expected = listOf(refusal))
+    }
+
+    @Test
+    fun `a document that stays shown with another lenient gets the new host values`() {
+        val complete = preparedDocument(byteLength = 2)
+        content.load(complete)
+        assertEquals(listOf(complete.loadEvent()), content.check(strict))
+
+        assertUpdate(strict, lenient.copy(namedValues = text), expected = listOf(wrongType))
+    }
+
+    @Test
     fun `a refused document takes no host values`() {
         load(strict, expected = listOf(refusal))
 

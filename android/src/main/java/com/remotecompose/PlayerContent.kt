@@ -48,11 +48,12 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
      */
     @MainThread
     fun update(previous: RemoteComposeProps, props: RemoteComposeProps, isLoading: Boolean): List<ContractEvent> {
-        // First, so that a document that `lenient` shows gets them once: a refused one takes none.
-        val valueErrors =
-            if (props.namedValues != previous.namedValues) setHostValues(props.namedValues) else emptyList()
+        val wasShown = document != null
         val isCheckNeeded = props.lenient != previous.lenient && !isLoading
-        return if (isCheckNeeded) valueErrors + check(props) else valueErrors
+        val events = if (isCheckNeeded) check(props) else emptyList()
+        // A document that the check has just shown has its values already, and a refused one takes none.
+        val areValuesNew = wasShown && props.namedValues != previous.namedValues
+        return if (areValuesNew) events + setHostValues(props.namedValues) else events
     }
 
     /**

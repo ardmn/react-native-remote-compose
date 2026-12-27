@@ -5,6 +5,8 @@ import RcComposePlayerSwiftUI
 /// nothing of an earlier document reaches it.
 @MainActor
 final class LoadedDocument {
+  /// The `generation` of the load that it came from.
+  let generation: Int
   let data: Data
   /// Its own: the player skips an update with the bytes and the controller it already has, even if
   /// it rejected them.
@@ -15,7 +17,8 @@ final class LoadedDocument {
   var hostValues = HostValueOverrides()
   var playbackFailures = PlaybackFailures()
 
-  init(data: Data, configuration: RemoteComposePlayerConfiguration) {
+  init(generation: Int, data: Data, configuration: RemoteComposePlayerConfiguration) {
+    self.generation = generation
     self.data = data
     self.configuration = configuration
   }

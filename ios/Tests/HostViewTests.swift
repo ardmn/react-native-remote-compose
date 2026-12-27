@@ -32,7 +32,7 @@ final class HostViewTests: XCTestCase {
 
   private let view = RemoteComposeHostView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
   private var loadedByteLengths: [Int32] = []
-  private var errors: [String] = []
+  private var errors: [RemoteComposeErrorEvent] = []
   private var loadEnded: XCTestExpectation?
 
   private func start() {
@@ -41,7 +41,7 @@ final class HostViewTests: XCTestCase {
       loadEnded?.fulfill()
     }
     view.onError = { [unowned self] event in
-      errors.append(event.message)
+      errors.append(event)
       loadEnded?.fulfill()
     }
   }
@@ -58,11 +58,11 @@ final class HostViewTests: XCTestCase {
     )
   }
 
-  private func update(uri: String) {
+  private func update(uri: String, theme: RemoteComposeTheme = .light, lenient: Bool = false) {
     view.update(
       RemoteComposeProps(
         documentBase64: "", documentUri: uri, documentHeaders: [], documentJson: "",
-        namedValues: [], theme: .light, lenient: false
+        namedValues: [], theme: theme, lenient: lenient
       )
     )
   }
@@ -169,7 +169,29 @@ final class HostViewTests: XCTestCase {
       await load { update(uri: file.absoluteString) }
     }
 
-    XCTAssertEqual(errors.count, 2)
+    XCTAssertEqual(errors.map(\.code), [.document, .document])
     XCTAssertEqual(loadedByteLengths, [])
+  }
+
+  func testAFailedLoadLeavesTheRejectedDocumentBeforeItRejected() async {
+    let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    start()
+    await load { update(.needsLenient, number) }
+
+    await load { update(uri: missing.absoluteString, lenient: true) }
+    update(uri: missing.absoluteString, theme: .dark, lenient: true)
+
+    XCTAssertEqual(errors.map(\.code), [.document, .load])
+    XCTAssertEqual(loadedByteLengths, [])
+  }
+
+  func testADocumentRejectedTogetherWithNewValuesReportsOnlyTheRejection() async {
+    start()
+    await load { update(.needsLenient, number, lenient: true) }
+
+    update(.needsLenient, text, lenient: false)
+
+    XCTAssertEqual(errors.count, 1)
+    XCTAssertTrue(errors.first?.message.contains("not renderable") == true)
   }
 }

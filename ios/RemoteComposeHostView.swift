@@ -20,7 +20,6 @@ public final class RemoteComposeHostView: UIView {
   /// The last document loaded, on screen or rejected by the player.
   private var document: LoadedDocument?
   private var playerViewController: RemoteComposePlayerViewController?
-  /// Loads the props' source; nil once that ended.
   private var loadTask: Task<Void, Never>?
   /// Incremented by every load, so a finished load can tell whether it is still the latest.
   private var generation = 0
@@ -48,28 +47,29 @@ public final class RemoteComposeHostView: UIView {
       return
     }
     guard let document else { return }
-    // First, so that a document the new configuration shows gets them once: a rejected one takes
-    // none.
-    if props.namedValues != previous?.namedValues {
-      applyHostValues(props.namedValues, to: document)
-    }
     var configuration = props.configuration
-    if loadTask != nil {
-      // `lenient` is for the document that is loading, the theme also for the one on screen.
+    if document.generation != generation {
+      // `lenient` is for the document of the latest load, which has not ended or has failed; the
+      // theme is also for the one on screen.
       configuration.compatibility = document.configuration.compatibility
     }
-    let isRejected = document.isRejected
+    let wasRejected = document.isRejected
     let changes =
-      isRejected
+      wasRejected
         ? configuration.compatibility != document.configuration.compatibility
         : configuration != document.configuration
-    guard changes else { return }
-    // Theme and compatibility are fixed when the player is built: build it again. The controller
-    // keeps the host values.
-    document.configuration = configuration
-    let decodeMs = build(document)
-    if isRejected {
-      finishShowing(document, loadMs: 0, decodeMs: decodeMs, values: props.namedValues)
+    if changes {
+      // Theme and compatibility are fixed when the player is built: build it again. The controller
+      // keeps the host values.
+      document.configuration = configuration
+      let decodeMs = build(document)
+      if wasRejected {
+        finishShowing(document, loadMs: 0, decodeMs: decodeMs, values: props.namedValues)
+        return
+      }
+    }
+    if props.namedValues != previous?.namedValues {
+      applyHostValues(props.namedValues, to: document)
     }
   }
 
@@ -83,7 +83,6 @@ public final class RemoteComposeHostView: UIView {
 
   private func cancelLoad() {
     loadTask?.cancel()
-    loadTask = nil
     generation += 1
   }
 
@@ -111,10 +110,11 @@ public final class RemoteComposeHostView: UIView {
 
   private func finishLoad(_ result: Result<Data, Error>, generation loaded: Int, loadMs: Double) {
     guard loaded == generation, let props = committedProps else { return }
-    loadTask = nil
     switch result {
     case let .success(data):
-      let document = LoadedDocument(data: data, configuration: props.configuration)
+      let document = LoadedDocument(
+        generation: loaded, data: data, configuration: props.configuration
+      )
       self.document = document
       let decodeMs = build(document)
       finishShowing(document, loadMs: loadMs, decodeMs: decodeMs, values: props.namedValues)
