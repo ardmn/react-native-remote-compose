@@ -14,23 +14,17 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * A decoded document and what the player can draw of it. Immutable. Made off the main thread: a
- * refusal lists every operation of [support] that cannot be drawn.
- */
+/** A decoded document and what the player can draw of it. Immutable. */
 internal class PreparedDocument(
     val document: RcDocument,
     val capabilities: RcDocumentCapabilities,
-    support: RcComposeSupportReport,
+    private val support: SupportCheck,
     private val byteLength: Int,
     private val loadNanos: Long,
     private val decodeNanos: Long
 ) {
-    private val strictRefusal = support.refusal(lenient = false)
-    private val lenientRefusal = support.refusal(lenient = true)
-
     /** Why the player refuses the document, or null when it can be shown with [lenient]. */
-    fun refusal(lenient: Boolean): String? = if (lenient) lenientRefusal else strictRefusal
+    fun refusal(lenient: Boolean): String? = support.refusal(lenient)
 
     fun loadEvent(): LoadEvent = LoadEvent(
         byteLength = byteLength,
@@ -42,6 +36,17 @@ internal class PreparedDocument(
     private companion object {
         const val NANOS_PER_MILLI = 1_000_000.0
     }
+}
+
+/**
+ * The player's answers for a document, with `lenient` and without. Made off the main thread, as
+ * part of decoding: a refusal lists every operation of [report] that cannot be drawn.
+ */
+internal class SupportCheck(report: RcComposeSupportReport) {
+    private val strictRefusal = report.refusal(lenient = false)
+    private val lenientRefusal = report.refusal(lenient = true)
+
+    fun refusal(lenient: Boolean): String? = if (lenient) lenientRefusal else strictRefusal
 }
 
 private fun RcComposeSupportReport.refusal(lenient: Boolean): String? = try {
@@ -74,7 +79,7 @@ internal suspend fun prepareDocument(
             PreparedDocument(
                 document = document,
                 capabilities = RcDocumentCapabilities.of(document),
-                support = document.composeSupportReport(availableFontFamilies = typefaces.families),
+                support = SupportCheck(document.composeSupportReport(availableFontFamilies = typefaces.families)),
                 byteLength = bytes.size,
                 loadNanos = decodeStart - loadStart,
                 decodeNanos = SystemClock.elapsedRealtimeNanos() - decodeStart

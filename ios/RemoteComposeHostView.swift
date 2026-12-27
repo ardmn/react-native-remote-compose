@@ -17,8 +17,10 @@ public final class RemoteComposeHostView: UIView {
 
   /// A document that was loaded and handed to the player.
   private struct Shown {
+    let source: DocumentSource
     let data: Data
     let configuration: RemoteComposePlayerConfiguration
+    let isRejected: Bool
   }
 
   /// The props last applied; the shown (or loading) document was requested with them.
@@ -54,10 +56,19 @@ public final class RemoteComposeHostView: UIView {
     committedProps = props
     if props.source != previous?.source {
       load(props)
-    } else if let shown, props.configuration != shown.configuration {
-      // Theme and compatibility are fixed when the player is built: rebuild it.
-      install(shown.data, configuration: props.configuration, loadMs: 0)
-    } else {
+      return
+    }
+    if let shown, props.configuration != shown.configuration {
+      // Theme and compatibility are fixed when the player is built: rebuild it. The controller
+      // keeps the host values.
+      let decodeMs = install(shown.data, from: shown.source, configuration: props.configuration)
+      // While another source loads, the props are for that one.
+      if let decodeMs, shown.isRejected, shown.source == props.source {
+        finishShowing(shown.data, loadMs: 0, decodeMs: decodeMs, values: props.namedValues)
+        return
+      }
+    }
+    if props.namedValues != previous?.namedValues {
       applyHostValues(props.namedValues)
     }
   }
@@ -97,12 +108,15 @@ public final class RemoteComposeHostView: UIView {
   }
 
   private func finishLoad(_ result: Result<Data, Error>, generation loaded: Int, loadMs: Double) {
-    guard loaded == generation, let props = committedProps else { return }
+    guard loaded == generation, let props = committedProps, let source = props.source
+    else { return }
     switch result {
     case let .success(data):
       hostValues.clear(in: playerController)
       playbackFailures = PlaybackFailures()
-      install(data, configuration: props.configuration, loadMs: loadMs)
+      if let decodeMs = install(data, from: source, configuration: props.configuration) {
+        finishShowing(data, loadMs: loadMs, decodeMs: decodeMs, values: props.namedValues)
+      }
     case let .failure(error as RemoteComposeJson.UnsupportedError):
       emitError(.unsupported, error.localizedDescription)
     case let .failure(error):
@@ -111,10 +125,10 @@ public final class RemoteComposeHostView: UIView {
   }
 
   /// Builds the player. On iOS the player decodes and validates inside its controller factory,
-  /// which runs on the main thread; that cost is measured and reported as `decodeMs`.
+  /// which runs on the main thread; returns that cost, or nil when the player rejected the document.
   private func install(
-    _ data: Data, configuration: RemoteComposePlayerConfiguration, loadMs: Double
-  ) {
+    _ data: Data, from source: DocumentSource, configuration: RemoteComposePlayerConfiguration
+  ) -> Double? {
     let current = generation
     var rejected = false
     let start = DispatchTime.now().uptimeNanoseconds
@@ -147,9 +161,15 @@ public final class RemoteComposeHostView: UIView {
     // player rejects has reported it by the time this returns.
     playerViewController?.loadViewIfNeeded()
     let decodeMs = Self.milliseconds(since: start)
-    shown = Shown(data: data, configuration: configuration)
-    guard !rejected else { return }
-    applyHostValues(committedProps?.namedValues ?? [])
+    shown = Shown(
+      source: source, data: data, configuration: configuration, isRejected: rejected
+    )
+    return rejected ? nil : decodeMs
+  }
+
+  /// Gives a document that was not shown before its host values, and tells JS that it loaded.
+  private func finishShowing(_ data: Data, loadMs: Double, decodeMs: Double, values: [HostValue]) {
+    applyHostValues(values)
     onLoad?(
       RemoteComposeLoadEvent(
         byteLength: Int32(clamping: data.count),
@@ -198,7 +218,7 @@ public final class RemoteComposeHostView: UIView {
 
   /// Writes the host values and reports the ones whose declared type they cannot drive.
   private func applyHostValues(_ values: [HostValue]) {
-    guard playerViewController != nil else { return }
+    guard let shown, !shown.isRejected else { return }
     for mismatch in hostValues.apply(values, to: playerController) {
       emitError(
         .document,

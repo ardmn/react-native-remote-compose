@@ -1,5 +1,6 @@
 package com.remotecompose
 
+import com.remotecompose.contract.ContractEvent
 import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
 import com.remotecompose.contract.Theme
@@ -29,7 +30,7 @@ class PlaybackFailuresSpaceTest {
     private val incomplete =
         preparedDocument(
             byteLength = 3,
-            RcComposeSupportIssue(0, "DrawTextOnCircle", "not drawn", RcComposeSupportSeverity.SKIPPABLE)
+            RcComposeSupportIssue(0, "AddMesh2D", "not drawn", RcComposeSupportSeverity.SKIPPABLE)
         )
 
     /** Has an operation that no player may skip. */
@@ -41,7 +42,7 @@ class PlaybackFailuresSpaceTest {
     private val refusal =
         ErrorEvent(
             code = ErrorCode.DOCUMENT,
-            message = "Document is not renderable by the CMP player: DrawTextOnCircle[0]: not drawn"
+            message = "Document is not renderable by the CMP player: AddMesh2D[0]: not drawn"
         )
 
     @Test
@@ -87,10 +88,10 @@ class PlaybackFailuresSpaceTest {
         show(first)
         fail()
 
-        content.check(lenient = true)
+        check(lenient = true)
         assertNull(fail())
 
-        content.check(lenient = false)
+        check(lenient = false)
         assertNull(fail())
     }
 
@@ -98,13 +99,13 @@ class PlaybackFailuresSpaceTest {
     fun `lenient shows and hides a document with an operation that is not drawn`() {
         content.load(incomplete)
 
-        assertEquals(refusal, content.check(lenient = false))
+        assertEquals(refusal, check(lenient = false))
         assertFalse(isShown())
 
-        assertEquals(incomplete.loadEvent(), content.check(lenient = true))
+        assertEquals(incomplete.loadEvent(), check(lenient = true))
         assertTrue(isShown())
 
-        assertEquals(refusal, content.check(lenient = false))
+        assertEquals(refusal, check(lenient = false))
         assertFalse(isShown())
     }
 
@@ -112,9 +113,9 @@ class PlaybackFailuresSpaceTest {
     fun `a document that is shown already does not load again`() {
         show(first)
 
-        assertNull(content.check(lenient = true))
+        assertNull(check(lenient = true))
         assertTrue(isShown())
-        assertNull(content.check(lenient = false))
+        assertNull(check(lenient = false))
         assertTrue(isShown())
     }
 
@@ -123,7 +124,7 @@ class PlaybackFailuresSpaceTest {
         content.load(unknown)
 
         for (lenient in listOf(false, true)) {
-            assertEquals(ErrorCode.DOCUMENT, (content.check(lenient) as? ErrorEvent)?.code)
+            assertEquals(ErrorCode.DOCUMENT, (check(lenient) as? ErrorEvent)?.code)
             assertFalse(isShown())
         }
     }
@@ -135,18 +136,34 @@ class PlaybackFailuresSpaceTest {
         content.load(second)
         assertFalse(isShown())
 
-        assertEquals(second.loadEvent(), content.check(lenient = false))
+        assertEquals(second.loadEvent(), check(lenient = false))
         assertTrue(isShown())
+    }
+
+    @Test
+    fun `a value of the wrong type is reported when the document is shown, and again only when it changes`() {
+        content.load(incomplete)
+        val values = listOf(HostValue.TextValue("number", "text"))
+
+        fun codes(lenient: Boolean, newValues: Boolean = false) =
+            content.check(lenient, values, newValues).map { (it as? ErrorEvent)?.code }
+
+        assertEquals(listOf(ErrorCode.DOCUMENT, null), codes(lenient = true))
+        assertEquals(emptyList<ErrorCode>(), codes(lenient = true))
+        assertEquals(listOf(ErrorCode.DOCUMENT), codes(lenient = true, newValues = true))
+
+        assertEquals(refusal, content.check(lenient = false, values, newValues = true).single())
+        assertEquals(listOf(ErrorCode.DOCUMENT, null), codes(lenient = true))
     }
 
     @Test
     fun `a failure is not reported again after the document was refused in between`() {
         content.load(incomplete)
-        content.check(lenient = true)
+        check(lenient = true)
         fail()
 
-        content.check(lenient = false)
-        content.check(lenient = true)
+        check(lenient = false)
+        check(lenient = true)
 
         assertNull(fail())
     }
@@ -169,9 +186,13 @@ class PlaybackFailuresSpaceTest {
 
         content.load(null)
 
-        assertNull(content.check(lenient = true))
+        assertNull(check(lenient = true))
         assertFalse(isShown())
     }
+
+    /** The only event of a check without host values. */
+    private fun check(lenient: Boolean): ContractEvent? =
+        content.check(lenient, values = emptyList(), newValues = false).also { assertTrue(it.size <= 1) }.firstOrNull()
 
     /** Only a shown document tells that a text does not fit its number. */
     private fun isShown() = content.setHostValues(listOf(HostValue.TextValue("number", "text"))).isNotEmpty()
@@ -181,14 +202,14 @@ class PlaybackFailuresSpaceTest {
 
     private fun show(document: PreparedDocument) {
         content.load(document)
-        assertEquals(document.loadEvent(), content.check(lenient = false))
+        assertEquals(document.loadEvent(), check(lenient = false))
     }
 
     /** The byte length tells the documents' load events apart. */
     private fun preparedDocument(byteLength: Int, vararg issues: RcComposeSupportIssue) = PreparedDocument(
         document = RcDocument(header = RcHeader(RcVersion(1, 1, 0)), operations = emptyList()),
         capabilities = RcDocumentCapabilities(mapOf("USER:number" to RcNamedVariable.FLOAT_TYPE), emptySet()),
-        support = RcComposeSupportReport(issues.toList()),
+        support = SupportCheck(RcComposeSupportReport(issues.toList())),
         byteLength = byteLength,
         loadNanos = 800_000_000,
         decodeNanos = 5_000_000

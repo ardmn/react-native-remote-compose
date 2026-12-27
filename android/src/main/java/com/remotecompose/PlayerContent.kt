@@ -43,20 +43,21 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     }
 
     /**
-     * Shows the loaded document, or nothing when the player refuses it with [lenient]. Returns the
-     * event to emit: that it loaded, or why it was refused; null when nothing is loaded or the
-     * document is shown already.
+     * Shows the loaded document, or nothing when the player refuses it with [lenient], and returns
+     * the events to emit: why it was refused, or that it loaded, unless it is shown already. It gets
+     * the host [values] when it was not shown before or they are [newValues].
      */
     @MainThread
-    fun check(lenient: Boolean): ContractEvent? {
-        val candidate = loaded ?: return null
+    fun check(lenient: Boolean, values: List<HostValue>, newValues: Boolean): List<ContractEvent> {
+        val candidate = loaded ?: return emptyList()
         val refusal = candidate.refusal(lenient)
         val wasShown = document != null
         document = candidate.takeIf { refusal == null }
         return when {
-            refusal != null -> ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal)
-            wasShown -> null
-            else -> candidate.loadEvent()
+            refusal != null -> listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
+            !wasShown -> setHostValues(values) + candidate.loadEvent()
+            newValues -> setHostValues(values)
+            else -> emptyList()
         }
     }
 
@@ -75,18 +76,23 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     }
 
     /**
-     * Writes the host values the shown document declares with a compatible type and returns the
-     * ones it declares with an incompatible type (the player would throw on those).
+     * Writes the host values the shown document declares with a compatible type and returns an
+     * error for each it declares with an incompatible type (the player would throw on those).
      */
     @MainThread
-    fun setHostValues(values: List<HostValue>): List<HostValue> {
+    fun setHostValues(values: List<HostValue>): List<ErrorEvent> {
         val capabilities = document?.capabilities ?: return emptyList()
         val resolution = resolveHostValues(values, capabilities)
         namedValues.keys.retainAll(resolution.values.keys)
         for ((name, value) in resolution.values) {
             if (namedValues[name] != value) namedValues[name] = value
         }
-        return resolution.mismatches
+        return resolution.mismatches.map { value ->
+            ErrorEvent(
+                code = ErrorCode.DOCUMENT,
+                message = "Named value '${value.name}' (${value.type.wireValue}) does not match the document's type"
+            )
+        }
     }
 
     @Composable

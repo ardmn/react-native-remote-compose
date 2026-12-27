@@ -10,7 +10,6 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.remotecompose.contract.ContractEvent
-import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
 import com.remotecompose.contract.Theme
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
@@ -95,8 +94,16 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
         content.setTheme(props.theme)
         when (props.documentUpdate(previous, isLoading = loadJob?.isActive == true)) {
             DocumentUpdate.LOAD -> load(props.source)
-            DocumentUpdate.CHECK -> showLoaded(props)
-            DocumentUpdate.VALUES -> reportMismatches(content.setHostValues(props.namedValues))
+
+            DocumentUpdate.CHECK ->
+                content.check(
+                    lenient = props.lenient,
+                    values = props.namedValues,
+                    newValues = props.namedValues != previous?.namedValues
+                ).forEach(::emit)
+
+            DocumentUpdate.VALUES -> content.setHostValues(props.namedValues).forEach(::emit)
+
             DocumentUpdate.NONE -> Unit
         }
     }
@@ -126,26 +133,9 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
                     }
                 content.load(prepared)
                 // The latest props: they may have changed while the document loaded.
-                committedProps?.let(::showLoaded)
+                val latest = committedProps ?: return@launch
+                content.check(latest.lenient, latest.namedValues, newValues = true).forEach(::emit)
             }
-    }
-
-    @MainThread
-    private fun showLoaded(props: RemoteComposeProps) {
-        val event = content.check(props.lenient)
-        reportMismatches(content.setHostValues(props.namedValues))
-        event?.let(::emit)
-    }
-
-    private fun reportMismatches(mismatches: List<HostValue>) {
-        for (value in mismatches) {
-            emit(
-                ErrorEvent(
-                    code = ErrorCode.DOCUMENT,
-                    message = "Named value '${value.name}' (${value.type.wireValue}) does not match the document's type"
-                )
-            )
-        }
     }
 
     private fun onPlayerEvent(event: RcPlayerEvent) {

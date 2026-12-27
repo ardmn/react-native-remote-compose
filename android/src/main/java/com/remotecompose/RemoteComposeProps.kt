@@ -50,7 +50,7 @@ internal enum class DocumentUpdate {
     /** Load the source. */
     LOAD,
 
-    /** Check the loaded document again with the new `lenient`, and set the host values. */
+    /** Check the loaded document again with the new `lenient`. */
     CHECK,
 
     /** Set the host values of the shown document. */
