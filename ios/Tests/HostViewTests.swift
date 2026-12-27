@@ -4,15 +4,18 @@ import XCTest
 /// The view with the real player: which document the props reach, and what JS hears of it.
 @MainActor
 final class HostViewTests: XCTestCase {
-  /// Two documents with one variable, `USER:value`: a float in one, a string in the other. Made by
-  /// `tools/remote-compose-json` from `{"variable": {"name": "value", "vtype": …, "export": true}}`
-  /// and an empty column.
+  /// Documents with one variable, `USER:value`, and an empty column. Made by
+  /// `tools/remote-compose-json` from `{"variable": {"name": "value", "vtype": …, "export": true}}`.
   private enum Document: String {
     // swiftlint:disable line_length
     case number =
       "AASMAAEAAAABAAAAAAAAAAMABQAEAAAAZAAGAAQAAABkABsABAAAAAKJAAAAKgAAAAEAAAAKVVNFUjp2YWx1ZVAAAAAqP4AAAMj////+zP////3/////AAAAAQAAAAQAAAAAEAAAAAF/wAAAQwAAAAF/wAAAyf////zW1tY="
     case text =
       "AASMAAEAAAABAAAAAAAAAAMABQAEAAAAZAAGAAQAAABkABsABAAAAAJmAAAAKgAAAANvbmWJAAAAKgAAAAAAAAAKVVNFUjp2YWx1Zcj////+zP////3/////AAAAAQAAAAQAAAAAEAAAAAF/wAAAQwAAAAF/wAAAyf////zW1tY="
+    /// `number` with a shader that nothing paints with and Skia does not accept: a `TextData` and a
+    /// `ShaderData`, put before the layout with rc-players' `RcDocumentCodec`. Only `lenient` shows it.
+    case needsLenient =
+      "AASMAAEAAAABAAAAAAAAAAMABQAEAAAAZAAGAAQAAABkABsABAAAAAKJAAAAKgAAAAEAAAAKVVNFUjp2YWx1ZVAAAAAqP4AAAGYAAAAyAAAADG5vdCBhIHNoYWRlci0AAAAzAAAAMgAAAADI/////sz////9/////wAAAAEAAAAEAAAAABAAAAABf8AAAEMAAAABf8AAAMn////81tbW"
     // swiftlint:enable line_length
 
     var byteLength: Int32 {
@@ -30,14 +33,17 @@ final class HostViewTests: XCTestCase {
   private let view = RemoteComposeHostView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
   private var loadedByteLengths: [Int32] = []
   private var errors: [String] = []
-  private var loaded: XCTestExpectation?
+  private var loadEnded: XCTestExpectation?
 
   private func start() {
     view.onLoad = { [unowned self] event in
       loadedByteLengths.append(event.byteLength)
-      loaded?.fulfill()
+      loadEnded?.fulfill()
     }
-    view.onError = { [unowned self] event in errors.append(event.message) }
+    view.onError = { [unowned self] event in
+      errors.append(event.message)
+      loadEnded?.fulfill()
+    }
   }
 
   private func update(
@@ -52,15 +58,24 @@ final class HostViewTests: XCTestCase {
     )
   }
 
-  /// Makes the change and waits for the load it starts.
+  private func update(uri: String) {
+    view.update(
+      RemoteComposeProps(
+        documentBase64: "", documentUri: uri, documentHeaders: [], documentJson: "",
+        namedValues: [], theme: .light, lenient: false
+      )
+    )
+  }
+
+  /// Makes the change and waits for the end of the load it starts.
   private func load(_ change: () -> Void) async {
-    let expectation = expectation(description: "onLoad")
+    let expectation = expectation(description: "onLoad or onError")
     // One event too many fails the test's own check; XCTest would end the whole run.
     expectation.assertForOverFulfill = false
-    loaded = expectation
+    loadEnded = expectation
     change()
     await fulfillment(of: [expectation], timeout: 30)
-    loaded = nil
+    loadEnded = nil
   }
 
   func testANewConfigurationDuringALoadGivesTheOldDocumentNoneOfTheNewValues() async {
@@ -96,5 +111,65 @@ final class HostViewTests: XCTestCase {
     update(.number, text)
 
     XCTAssertEqual(errors.count, 1)
+  }
+
+  func testLenientDuringALoadLeavesTheDocumentOnScreenAlone() async {
+    start()
+    await load { update(.needsLenient, number, lenient: true) }
+
+    await load {
+      update(.text, text, lenient: true)
+      update(.text, text, lenient: false)
+    }
+
+    XCTAssertEqual(errors, [])
+    XCTAssertEqual(loadedByteLengths, [Document.needsLenient.byteLength, Document.text.byteLength])
+  }
+
+  func testLenientDuringALoadOfTheSameSourceAgainLeavesTheDocumentOnScreenAlone() async {
+    start()
+    await load { update(.needsLenient, number, lenient: true) }
+
+    await load {
+      update(.text, number, lenient: true)
+      update(.needsLenient, number, lenient: true)
+      update(.needsLenient, number, lenient: false)
+      update(.needsLenient, number, lenient: true)
+    }
+
+    XCTAssertEqual(errors, [])
+    XCTAssertEqual(
+      loadedByteLengths, [Document.needsLenient.byteLength, Document.needsLenient.byteLength]
+    )
+  }
+
+  func testLenientShowsARejectedDocumentAndGivesItItsValues() async {
+    start()
+    await load { update(.needsLenient, text) }
+    XCTAssertEqual(errors.count, 1)
+    XCTAssertEqual(loadedByteLengths, [])
+
+    update(.needsLenient, text, theme: .dark)
+    XCTAssertEqual(errors.count, 1)
+
+    update(.needsLenient, text, theme: .dark, lenient: true)
+    XCTAssertEqual(errors.count, 2, "a text for a number")
+    XCTAssertEqual(loadedByteLengths, [Document.needsLenient.byteLength])
+  }
+
+  func testTheSameBrokenBytesFromAnotherSourceAreRejectedAgain() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+    start()
+
+    for name in ["first.rc", "second.rc"] {
+      let file = directory.appendingPathComponent(name)
+      try Data("not a document".utf8).write(to: file)
+      await load { update(uri: file.absoluteString) }
+    }
+
+    XCTAssertEqual(errors.count, 2)
+    XCTAssertEqual(loadedByteLengths, [])
   }
 }

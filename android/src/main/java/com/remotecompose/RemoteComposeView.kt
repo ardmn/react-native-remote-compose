@@ -92,19 +92,10 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
         val previous = committedProps
         committedProps = props
         content.setTheme(props.theme)
-        when (props.documentUpdate(previous, isLoading = loadJob?.isActive == true)) {
-            DocumentUpdate.LOAD -> load(props.source)
-
-            DocumentUpdate.CHECK ->
-                content.check(
-                    lenient = props.lenient,
-                    values = props.namedValues,
-                    newValues = props.namedValues != previous?.namedValues
-                ).forEach(::emit)
-
-            DocumentUpdate.VALUES -> content.setHostValues(props.namedValues).forEach(::emit)
-
-            DocumentUpdate.NONE -> Unit
+        if (previous == null || props.source != previous.source) {
+            load(props.source)
+        } else {
+            content.update(previous, props, isLoading = loadJob?.isActive == true).forEach(::emit)
         }
     }
 
@@ -134,7 +125,7 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
                 content.load(prepared)
                 // The latest props: they may have changed while the document loaded.
                 val latest = committedProps ?: return@launch
-                content.check(latest.lenient, latest.namedValues, newValues = true).forEach(::emit)
+                content.check(latest).forEach(::emit)
             }
     }
 

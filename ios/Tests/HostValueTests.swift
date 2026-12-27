@@ -216,14 +216,6 @@ final class HostValueOverridesTests: XCTestCase {
     XCTAssertEqual(writer.values, [:])
   }
 
-  func testEveryValueIsClearedBeforeAnotherDocument() {
-    _ = overrides.apply([start, title], to: writer)
-
-    overrides.clear(in: writer)
-
-    XCTAssertEqual(writer.values, [:])
-  }
-
   func testAnUndeclaredNameIsSkippedAndAWrongTypeIsReturned() {
     let wrongType = HostValue.float(name: "title", value: 1)
     let undeclared = HostValue.float(name: "other", value: 1)

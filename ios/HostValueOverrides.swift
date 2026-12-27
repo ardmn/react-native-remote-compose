@@ -1,5 +1,5 @@
 /// The host values a document's variables hold, so one the app no longer passes can be taken back:
-/// rc-players' controller keeps a value until it is cleared, for later documents too.
+/// rc-players' controller keeps a value until it is cleared.
 @MainActor
 struct HostValueOverrides {
   /// Declared names: two host names can address one variable.
@@ -23,11 +23,5 @@ struct HostValueOverrides {
     names.subtracting(written).forEach { writer.clear($0) }
     names = written
     return mismatches
-  }
-
-  /// Clears every value while the document that declares them is still shown.
-  mutating func clear(in writer: some NamedValueWriter) {
-    names.forEach { writer.clear($0) }
-    names = []
   }
 }

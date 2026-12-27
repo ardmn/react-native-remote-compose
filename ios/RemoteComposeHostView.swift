@@ -15,23 +15,12 @@ public final class RemoteComposeHostView: UIView {
   @objc public var onError: ((RemoteComposeErrorEvent) -> Void)?
   @objc public var onLoad: ((RemoteComposeLoadEvent) -> Void)?
 
-  /// A document that was loaded and handed to the player.
-  private struct Shown {
-    let source: DocumentSource
-    let data: Data
-    let configuration: RemoteComposePlayerConfiguration
-    let isRejected: Bool
-  }
-
   /// The props last applied; the shown (or loading) document was requested with them.
   private var committedProps: HostViewProps?
-  private var shown: Shown?
-
-  private let playerController = RemoteComposePlayerController()
-  private var hostValues = HostValueOverrides()
-  /// Those of the shown document: a theme change rebuilds its player, not this.
-  private var playbackFailures = PlaybackFailures()
+  /// The last document loaded, on screen or rejected by the player.
+  private var document: LoadedDocument?
   private var playerViewController: RemoteComposePlayerViewController?
+  /// Loads the props' source; nil once that ended.
   private var loadTask: Task<Void, Never>?
   /// Incremented by every load, so a finished load can tell whether it is still the latest.
   private var generation = 0
@@ -48,48 +37,61 @@ public final class RemoteComposeHostView: UIView {
 
   // MARK: - Props
 
-  /// Applies a new set of props: reloads when the source changed, rebuilds the player when only
-  /// its configuration changed, and otherwise just writes the host values.
+  /// Applies a new set of props: loads a new source, and otherwise passes what changed to the
+  /// document.
   @objc public func update(_ newProps: RemoteComposeProps) {
     let props = HostViewProps(newProps)
     let previous = committedProps
     committedProps = props
-    if props.source != previous?.source {
-      load(props)
+    guard props.source == previous?.source else {
+      load(props.source)
       return
     }
-    if let shown, props.configuration != shown.configuration {
-      // Theme and compatibility are fixed when the player is built: rebuild it. The controller
-      // keeps the host values.
-      let decodeMs = install(shown.data, from: shown.source, configuration: props.configuration)
-      // While another source loads, the props are for that one.
-      if let decodeMs, shown.isRejected, shown.source == props.source {
-        finishShowing(shown.data, loadMs: 0, decodeMs: decodeMs, values: props.namedValues)
-        return
-      }
-    }
+    guard let document else { return }
+    // First, so that a document the new configuration shows gets them once: a rejected one takes
+    // none.
     if props.namedValues != previous?.namedValues {
-      applyHostValues(props.namedValues)
+      applyHostValues(props.namedValues, to: document)
+    }
+    var configuration = props.configuration
+    if loadTask != nil {
+      // `lenient` is for the document that is loading, the theme also for the one on screen.
+      configuration.compatibility = document.configuration.compatibility
+    }
+    let isRejected = document.isRejected
+    let changes =
+      isRejected
+        ? configuration.compatibility != document.configuration.compatibility
+        : configuration != document.configuration
+    guard changes else { return }
+    // Theme and compatibility are fixed when the player is built: build it again. The controller
+    // keeps the host values.
+    document.configuration = configuration
+    let decodeMs = build(document)
+    if isRejected {
+      finishShowing(document, loadMs: 0, decodeMs: decodeMs, values: props.namedValues)
     }
   }
 
   @objc public func prepareForRecycle() {
-    loadTask?.cancel()
-    generation += 1
+    cancelLoad()
     removePlayer()
     committedProps = nil
-    shown = nil
   }
 
   // MARK: - Loading
 
-  private func load(_ props: HostViewProps) {
+  private func cancelLoad() {
     loadTask?.cancel()
+    loadTask = nil
     generation += 1
+  }
+
+  private func load(_ source: DocumentSource?) {
+    cancelLoad()
     let current = generation
-    guard let source = props.source else {
+    guard let source else {
       removePlayer()
-      shown = nil
       return
     }
     loadTask = Task.detached(priority: .userInitiated) { [weak self] in
@@ -108,15 +110,14 @@ public final class RemoteComposeHostView: UIView {
   }
 
   private func finishLoad(_ result: Result<Data, Error>, generation loaded: Int, loadMs: Double) {
-    guard loaded == generation, let props = committedProps, let source = props.source
-    else { return }
+    guard loaded == generation, let props = committedProps else { return }
+    loadTask = nil
     switch result {
     case let .success(data):
-      hostValues.clear(in: playerController)
-      playbackFailures = PlaybackFailures()
-      if let decodeMs = install(data, from: source, configuration: props.configuration) {
-        finishShowing(data, loadMs: loadMs, decodeMs: decodeMs, values: props.namedValues)
-      }
+      let document = LoadedDocument(data: data, configuration: props.configuration)
+      self.document = document
+      let decodeMs = build(document)
+      finishShowing(document, loadMs: loadMs, decodeMs: decodeMs, values: props.namedValues)
     case let .failure(error as RemoteComposeJson.UnsupportedError):
       emitError(.unsupported, error.localizedDescription)
     case let .failure(error):
@@ -124,58 +125,57 @@ public final class RemoteComposeHostView: UIView {
     }
   }
 
-  /// Builds the player. On iOS the player decodes and validates inside its controller factory,
-  /// which runs on the main thread; returns that cost, or nil when the player rejected the document.
-  private func install(
-    _ data: Data, from source: DocumentSource, configuration: RemoteComposePlayerConfiguration
-  ) -> Double? {
-    let current = generation
-    var rejected = false
+  /// Builds the player for `document`. On iOS the player decodes and validates inside its controller
+  /// factory, which runs on the main thread; returns that cost in milliseconds.
+  private func build(_ document: LoadedDocument) -> Double {
+    document.isRejected = false
     let start = DispatchTime.now().uptimeNanoseconds
     let onEvent: (RemoteComposePlayerEvent) -> Void = { [weak self] event in
       guard let self else { return }
       if let action = ActionEvents.make(event) {
         onAction?(action)
       }
-      // The player drops events of content it has replaced; a load that failed left this one shown.
-      if let error = playbackFailures.error(for: event) {
+      if let error = document.playbackFailures.error(for: event) {
         onError?(error)
       }
     }
     let onError: (RemoteComposePlayerError) -> Void = { [weak self] error in
-      guard let self, generation == current else { return }
-      rejected = true
+      guard let self, self.document === document else { return }
+      document.isRejected = true
       emitError(.document, error.localizedDescription)
     }
     if let player = playerViewController {
-      player.update(data: data, configuration: configuration, onEvent: onEvent, onError: onError)
+      player.update(
+        data: document.data, controller: document.controller,
+        configuration: document.configuration, onEvent: onEvent, onError: onError
+      )
     } else {
       attach(
         RemoteComposePlayerViewController(
-          data: data, controller: playerController, configuration: configuration,
-          onEvent: onEvent, onError: onError
+          data: document.data, controller: document.controller,
+          configuration: document.configuration, onEvent: onEvent, onError: onError
         )
       )
     }
     // Loading the controller's view builds the Compose content synchronously, so a document the
     // player rejects has reported it by the time this returns.
     playerViewController?.loadViewIfNeeded()
-    let decodeMs = Self.milliseconds(since: start)
-    shown = Shown(
-      source: source, data: data, configuration: configuration, isRejected: rejected
-    )
-    return rejected ? nil : decodeMs
+    return Self.milliseconds(since: start)
   }
 
-  /// Gives a document that was not shown before its host values, and tells JS that it loaded.
-  private func finishShowing(_ data: Data, loadMs: Double, decodeMs: Double, values: [HostValue]) {
-    applyHostValues(values)
+  /// Gives a document that was not shown before its host values, and tells JS that it loaded,
+  /// unless the player rejected it.
+  private func finishShowing(
+    _ document: LoadedDocument, loadMs: Double, decodeMs: Double, values: [HostValue]
+  ) {
+    guard !document.isRejected else { return }
+    applyHostValues(values, to: document)
     onLoad?(
       RemoteComposeLoadEvent(
-        byteLength: Int32(clamping: data.count),
+        byteLength: Int32(clamping: document.data.count),
         loadMs: loadMs,
         decodeMs: decodeMs,
-        namedValues: playerController.names.map(UserDomain.unqualify).sorted()
+        namedValues: document.controller.names.map(UserDomain.unqualify).sorted()
       )
     )
   }
@@ -193,8 +193,8 @@ public final class RemoteComposeHostView: UIView {
   }
 
   private func removePlayer() {
+    document = nil
     guard let player = playerViewController else { return }
-    hostValues.clear(in: playerController)
     player.willMove(toParent: nil)
     player.view.removeFromSuperview()
     player.removeFromParent()
@@ -217,9 +217,9 @@ public final class RemoteComposeHostView: UIView {
   // MARK: - Named values and errors
 
   /// Writes the host values and reports the ones whose declared type they cannot drive.
-  private func applyHostValues(_ values: [HostValue]) {
-    guard let shown, !shown.isRejected else { return }
-    for mismatch in hostValues.apply(values, to: playerController) {
+  private func applyHostValues(_ values: [HostValue], to document: LoadedDocument) {
+    guard !document.isRejected else { return }
+    for mismatch in document.hostValues.apply(values, to: document.controller) {
       emitError(
         .document,
         "Named value '\(mismatch.name)' (\(mismatch.type.wireValue)) does not match the document's type"

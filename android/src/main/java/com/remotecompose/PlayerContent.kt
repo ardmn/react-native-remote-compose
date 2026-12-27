@@ -43,21 +43,32 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     }
 
     /**
-     * Shows the loaded document, or nothing when the player refuses it with [lenient], and returns
-     * the events to emit: why it was refused, or that it loaded, unless it is shown already. It gets
-     * the host [values] when it was not shown before or they are [newValues].
+     * Applies [props], which have the source of the [previous] ones, and returns the events to emit.
+     * While a document [isLoading], `lenient` is for that one.
      */
     @MainThread
-    fun check(lenient: Boolean, values: List<HostValue>, newValues: Boolean): List<ContractEvent> {
+    fun update(previous: RemoteComposeProps, props: RemoteComposeProps, isLoading: Boolean): List<ContractEvent> {
+        // First, so that a document that `lenient` shows gets them once: a refused one takes none.
+        val valueErrors =
+            if (props.namedValues != previous.namedValues) setHostValues(props.namedValues) else emptyList()
+        val isCheckNeeded = props.lenient != previous.lenient && !isLoading
+        return if (isCheckNeeded) valueErrors + check(props) else valueErrors
+    }
+
+    /**
+     * Shows the loaded document, or nothing when the player refuses it, and returns the events to
+     * emit: why it was refused, or that it loaded, unless it is shown already.
+     */
+    @MainThread
+    fun check(props: RemoteComposeProps): List<ContractEvent> {
         val candidate = loaded ?: return emptyList()
-        val refusal = candidate.refusal(lenient)
+        val refusal = candidate.refusal(props.lenient)
         val wasShown = document != null
         document = candidate.takeIf { refusal == null }
         return when {
             refusal != null -> listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
-            !wasShown -> setHostValues(values) + candidate.loadEvent()
-            newValues -> setHostValues(values)
-            else -> emptyList()
+            wasShown -> emptyList()
+            else -> setHostValues(props.namedValues) + candidate.loadEvent()
         }
     }
 
