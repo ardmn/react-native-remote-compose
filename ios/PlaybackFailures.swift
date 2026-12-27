@@ -1,7 +1,7 @@
 import RcComposePlayerSwiftUI
 
-/// Turns the player's failures to draw a whole frame into one `onRemoteError` per document: create
-/// one for each document shown.
+/// Turns the player's failures to draw a whole frame into one `onRemoteError` per load: create
+/// one for each document that is loaded.
 struct PlaybackFailures {
   /// The player repeats a failure on every frame; only the first one is reported.
   private var reported = false

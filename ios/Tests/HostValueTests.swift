@@ -246,6 +246,17 @@ final class HostValueOverridesTests: XCTestCase {
     XCTAssertEqual(writer.values, [:])
   }
 
+  func testAValueGivenToADocumentIsGivenBackAfterItsBytesWereLoadedAgain() {
+    let bytes = Data([1])
+    let first = LoadedDocument(generation: 1, data: bytes, configuration: .init(), replacing: nil)
+    XCTAssertEqual(first.hostValues.apply([start], to: writer), [])
+
+    let again = LoadedDocument(generation: 2, data: bytes, configuration: .init(), replacing: first)
+
+    XCTAssertEqual(again.hostValues.apply([], to: writer), [])
+    XCTAssertEqual(writer.values, [:])
+  }
+
   func testAnotherWrongTypeAndTheSameOneOfAnotherValueAreReturned() {
     let text = HostValue.text(name: "start", value: "Hi")
     let color = HostValue.color(name: "start", argb: 1)

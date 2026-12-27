@@ -2,7 +2,7 @@ import RcComposePlayerSwiftUI
 @testable import RemoteCompose
 import XCTest
 
-/// A frame the player could not draw whole reaches JS as one `onRemoteError` per document.
+/// A frame the player could not draw whole reaches JS as one `onRemoteError` per load.
 final class PlaybackFailuresTests: XCTestCase {
   private let failure = RemoteComposePlayerEvent.unsupported("PlaybackFailure(reason=too many)")
 

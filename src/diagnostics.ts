@@ -98,7 +98,7 @@ const HINTS: readonly Hint[] = [
     when: /^The document was drawn incompletely/,
     fixes: [
       'The player skipped part of the document; the message says why. Simplify or fix that part of it.',
-      'Reported once per document, although it may happen on every frame.',
+      'Reported once per load, although it may happen on every frame.',
     ],
   },
   {

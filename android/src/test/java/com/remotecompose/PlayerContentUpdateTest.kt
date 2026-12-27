@@ -186,8 +186,11 @@ class PlayerContentUpdateTest {
         val valuesBefore = playerValues
 
         update(lenient.copy(namedValues = number), expected = emptyList())
+        assertPlayerValues("USER:number" to 1f)
         update(lenient.copy(namedValues = anotherNumber), expected = emptyList())
+        assertPlayerValues("USER:number" to 2f)
 
+        // The player watches the map it was given.
         assertSame(valuesBefore, playerValues)
     }
 

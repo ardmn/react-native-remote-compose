@@ -271,7 +271,7 @@ Restart Metro with `--reset-cache` after changing `assetExts`.
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `props`       | A prop is invalid (reported from JS, with the prop's name). An invalid `source` shows no document; an invalid named value is not sent, the valid ones still are. |
 | `load`        | The bytes could not be obtained: network, file, base64, JSON conversion.                                                                                         |
-| `document`    | The player refused the document, drew only part of it (reported once per document), or a named value's type does not match the declared one.                     |
+| `document`    | The player refused the document, drew only part of it (reported once per load), or a named value's type does not match the declared one.                         |
 | `unsupported` | Not available on this platform: `{ json }` on iOS, or a platform without a player (web).                                                                         |
 
 Each one is also logged once to the console with fix suggestions. Importing the library never

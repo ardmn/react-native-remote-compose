@@ -24,12 +24,14 @@ final class LoadedDocument {
     replacing previous: LoadedDocument?
   ) {
     self.generation = generation
-    self.data = data
     self.configuration = configuration
     if let previous, !previous.isRejected, previous.data == data {
+      // The same bytes, once in memory.
+      self.data = previous.data
       controller = previous.controller
       hostValues = previous.hostValues
     } else {
+      self.data = data
       controller = RemoteComposePlayerController()
       hostValues = HostValueOverrides()
     }
