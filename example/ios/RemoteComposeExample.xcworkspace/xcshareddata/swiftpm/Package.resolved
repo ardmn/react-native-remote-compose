@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/yschimke/rc-players.git",
       "state" : {
-        "revision" : "a92d3c88931717b6206836f853225ceeb2d1fde3",
-        "version" : "3.12.1"
+        "revision" : "03716a75380e5f4c6b0f53625792e930b162d3be",
+        "version" : "4.21.3"
       }
     }
   ],

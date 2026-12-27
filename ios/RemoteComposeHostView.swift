@@ -15,17 +15,10 @@ public final class RemoteComposeHostView: UIView {
   @objc public var onError: ((RemoteComposeErrorEvent) -> Void)?
   @objc public var onLoad: ((RemoteComposeLoadEvent) -> Void)?
 
-  /// A document that was loaded and handed to the player.
-  private struct Shown {
-    let data: Data
-    let configuration: RemoteComposePlayerConfiguration
-  }
-
   /// The props last applied; the shown (or loading) document was requested with them.
   private var committedProps: HostViewProps?
-  private var shown: Shown?
-
-  private let playerController = RemoteComposePlayerController()
+  /// The last document loaded, on screen or rejected by the player.
+  private var document: LoadedDocument?
   private var playerViewController: RemoteComposePlayerViewController?
   private var loadTask: Task<Void, Never>?
   /// Incremented by every load, so a finished load can tell whether it is still the latest.
@@ -43,39 +36,61 @@ public final class RemoteComposeHostView: UIView {
 
   // MARK: - Props
 
-  /// Applies a new set of props: reloads when the source changed, rebuilds the player when only
-  /// its configuration changed, and otherwise just writes the host values.
+  /// Applies a new set of props: loads a new source, and otherwise passes what changed to the
+  /// document.
   @objc public func update(_ newProps: RemoteComposeProps) {
     let props = HostViewProps(newProps)
     let previous = committedProps
     committedProps = props
-    if props.source != previous?.source {
-      load(props)
-    } else if let shown, props.configuration != shown.configuration {
-      // Theme and compatibility are fixed when the player is built: rebuild it.
-      install(shown.data, configuration: props.configuration, loadMs: 0)
-    } else {
-      applyHostValues(props.namedValues)
+    guard props.source == previous?.source else {
+      load(props.source)
+      return
+    }
+    guard let document else { return }
+    var configuration = props.configuration
+    if document.generation != generation {
+      // `lenient` is for the document of the latest load, which has not ended or has failed; the
+      // theme is also for the one on screen.
+      configuration.compatibility = document.configuration.compatibility
+    }
+    let wasRejected = document.isRejected
+    let changes =
+      wasRejected
+        ? configuration.compatibility != document.configuration.compatibility
+        : configuration != document.configuration
+    if changes {
+      // Theme and compatibility are fixed when the player is built: build it again. The controller
+      // keeps the host values.
+      document.configuration = configuration
+      let decodeMs = build(document)
+      if wasRejected {
+        finishShowing(document, loadMs: 0, decodeMs: decodeMs, values: props.namedValues)
+        return
+      }
+    }
+    if props.namedValues != previous?.namedValues {
+      applyHostValues(props.namedValues, to: document)
     }
   }
 
   @objc public func prepareForRecycle() {
-    loadTask?.cancel()
-    generation += 1
+    cancelLoad()
     removePlayer()
     committedProps = nil
-    shown = nil
   }
 
   // MARK: - Loading
 
-  private func load(_ props: HostViewProps) {
+  private func cancelLoad() {
     loadTask?.cancel()
     generation += 1
+  }
+
+  private func load(_ source: DocumentSource?) {
+    cancelLoad()
     let current = generation
-    guard let source = props.source else {
+    guard let source else {
       removePlayer()
-      shown = nil
       return
     }
     loadTask = Task.detached(priority: .userInitiated) { [weak self] in
@@ -97,7 +112,12 @@ public final class RemoteComposeHostView: UIView {
     guard loaded == generation, let props = committedProps else { return }
     switch result {
     case let .success(data):
-      install(data, configuration: props.configuration, loadMs: loadMs)
+      let document = LoadedDocument(
+        generation: loaded, data: data, configuration: props.configuration, replacing: document
+      )
+      self.document = document
+      let decodeMs = build(document)
+      finishShowing(document, loadMs: loadMs, decodeMs: decodeMs, values: props.namedValues)
     case let .failure(error as RemoteComposeJson.UnsupportedError):
       emitError(.unsupported, error.localizedDescription)
     case let .failure(error):
@@ -105,46 +125,59 @@ public final class RemoteComposeHostView: UIView {
     }
   }
 
-  /// Builds the player. On iOS the player decodes and validates inside its controller factory,
-  /// which runs on the main thread; that cost is measured and reported as `decodeMs`.
-  private func install(
-    _ data: Data, configuration: RemoteComposePlayerConfiguration, loadMs: Double
-  ) {
-    let current = generation
-    var rejected = false
+  /// Builds the player for `document`. On iOS the player decodes and validates inside its controller
+  /// factory, which runs on the main thread; returns that cost in milliseconds.
+  private func build(_ document: LoadedDocument) -> Double {
+    document.isRejected = false
     let start = DispatchTime.now().uptimeNanoseconds
     let onEvent: (RemoteComposePlayerEvent) -> Void = { [weak self] event in
-      guard let action = ActionEvents.make(event) else { return }
-      self?.onAction?(action)
+      guard let self else { return }
+      if let action = ActionEvents.make(event) {
+        onAction?(action)
+      }
+      if let error = document.playbackFailures.error(for: event) {
+        onError?(error)
+      }
     }
-    let onError: (RemoteComposePlayerError) -> Void = { [weak self] error in
-      guard let self, generation == current else { return }
-      rejected = true
+    // Not `onError`: Xcode 26 takes that for this constant in the closure above, not the property.
+    let onRejection: (RemoteComposePlayerError) -> Void = { [weak self] error in
+      guard let self, self.document === document else { return }
+      document.isRejected = true
       emitError(.document, error.localizedDescription)
     }
     if let player = playerViewController {
-      player.update(data: data, configuration: configuration, onEvent: onEvent, onError: onError)
+      player.update(
+        data: document.data, controller: document.controller,
+        configuration: document.configuration, onEvent: onEvent, onError: onRejection
+      )
     } else {
       attach(
         RemoteComposePlayerViewController(
-          data: data, controller: playerController, configuration: configuration,
-          onEvent: onEvent, onError: onError
+          data: document.data, controller: document.controller,
+          configuration: document.configuration, onEvent: onEvent, onError: onRejection
         )
       )
     }
     // Loading the controller's view builds the Compose content synchronously, so a document the
     // player rejects has reported it by the time this returns.
     playerViewController?.loadViewIfNeeded()
-    let decodeMs = Self.milliseconds(since: start)
-    shown = Shown(data: data, configuration: configuration)
-    guard !rejected else { return }
-    applyHostValues(committedProps?.namedValues ?? [])
+    return Self.milliseconds(since: start)
+  }
+
+  /// Gives a document that was not shown before its host values, and tells JS that it loaded,
+  /// unless the player rejected it.
+  private func finishShowing(
+    _ document: LoadedDocument, loadMs: Double, decodeMs: Double, values: [HostValue]
+  ) {
+    guard !document.isRejected else { return }
+    document.hostValues.forgetWrongTypes()
+    applyHostValues(values, to: document)
     onLoad?(
       RemoteComposeLoadEvent(
-        byteLength: Int32(clamping: data.count),
+        byteLength: Int32(clamping: document.data.count),
         loadMs: loadMs,
         decodeMs: decodeMs,
-        namedValues: playerController.names.map(UserDomain.unqualify).sorted()
+        namedValues: document.controller.names.map(UserDomain.unqualify).sorted()
       )
     )
   }
@@ -162,6 +195,7 @@ public final class RemoteComposeHostView: UIView {
   }
 
   private func removePlayer() {
+    document = nil
     guard let player = playerViewController else { return }
     player.willMove(toParent: nil)
     player.view.removeFromSuperview()
@@ -184,16 +218,13 @@ public final class RemoteComposeHostView: UIView {
 
   // MARK: - Named values and errors
 
-  /// Writes the host values the shown document declares and reports the ones whose declared type
-  /// they cannot drive. Undeclared names are skipped: one set of values can serve many documents.
-  private func applyHostValues(_ values: [HostValue]) {
-    guard playerViewController != nil else { return }
-    let declared = Set(playerController.names)
-    for value in values where declared.contains(UserDomain.qualify(value.name)) {
-      guard !value.apply(to: playerController) else { continue }
+  /// Writes the host values and reports the ones whose declared type they cannot drive.
+  private func applyHostValues(_ values: [HostValue], to document: LoadedDocument) {
+    guard !document.isRejected else { return }
+    for mismatch in document.hostValues.apply(values, to: document.controller) {
       emitError(
         .document,
-        "Named value '\(value.name)' (\(value.type.wireValue)) does not match the document's type"
+        "Named value '\(mismatch.name)' (\(mismatch.type.wireValue)) does not match the document's type"
       )
     }
   }

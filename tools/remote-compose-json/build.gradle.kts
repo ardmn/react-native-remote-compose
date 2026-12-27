@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
     application
 }
 
@@ -11,7 +11,6 @@ sourceSets.main {
     kotlin.srcDir("../../android/src/main/java")
     kotlin.include(
         "com/remotecompose/JsonDocuments.kt",
-        "com/remotecompose/UserDomain.kt",
         "com/remotecompose/tools/**"
     )
 }

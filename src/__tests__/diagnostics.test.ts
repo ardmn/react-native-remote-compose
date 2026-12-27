@@ -44,6 +44,16 @@ it.each([
     /declares/,
   ],
   ['document', 'paint style 2 is not implemented', /lenient/],
+  [
+    'document',
+    'The document was drawn incompletely: Too many operations executed',
+    /skipped part/,
+  ],
+  [
+    'document',
+    'The document was drawn incompletely: unsupported operation',
+    /skipped part/,
+  ],
 ] as const)(
   'suggests a cause-specific fix for %s "%s"',
   (code, message, expected) => {

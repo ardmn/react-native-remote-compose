@@ -129,13 +129,15 @@ export const COPIES: readonly Copy[] = [
   {
     file: 'example-shared/src/documents.ts',
     what: 'the rc-players tag in the fixtures URL',
-    find: match(/raw\.githubusercontent\.com\/yschimke\/rc-players\/([^/]+)\//),
+    find: match(
+      /raw\.githubusercontent\.com\/yschimke\/rc-players\/v([^/]+)\//
+    ),
     ...catalog('rcPlayers'),
   },
   {
     file: 'example-shared/src/documents.ts',
     what: 'the rc-players tag in the fixtures comment',
-    find: match(/pinned to the rc-players (\S+) tag/),
+    find: match(/pinned to the rc-players v(\S+) tag/),
     ...catalog('rcPlayers'),
   },
   {
