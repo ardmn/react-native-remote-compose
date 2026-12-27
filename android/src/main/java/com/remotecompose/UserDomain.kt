@@ -1,18 +1,11 @@
 package com.remotecompose
 
-/**
- * The `USER` domain host-settable variables are declared in (AndroidX's `RemoteState.Domain.User`).
- * Neither AndroidX's creation core nor rc-players exports the constant, so it is defined once here.
- */
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
+
+/** The domain host-settable variables are declared in, which an app's names leave out. */
 internal object UserDomain {
-    private const val SEPARATOR = ':'
-    private const val PREFIX = "USER$SEPARATOR"
-
-    fun isQualified(name: String): Boolean = SEPARATOR in name
-
-    /** `title` → `USER:title`; a name that already has a domain is left alone. */
-    fun qualify(name: String): String = if (isQualified(name)) name else PREFIX + name
+    private val prefix = RcHostNames.userName("")
 
     /** `USER:title` → `title`; names in other domains are left alone. */
-    fun unqualify(name: String): String = name.removePrefix(PREFIX)
+    fun unqualify(name: String): String = name.removePrefix(prefix)
 }

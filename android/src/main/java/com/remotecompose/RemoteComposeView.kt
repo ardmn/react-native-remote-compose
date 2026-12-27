@@ -10,7 +10,6 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.remotecompose.contract.ContractEvent
-import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
 import com.remotecompose.contract.Theme
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
@@ -93,21 +92,20 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
         val previous = committedProps
         committedProps = props
         content.setTheme(props.theme)
-        if (previous == null || props.source != previous.source || props.lenient != previous.lenient) {
-            load(props)
+        if (previous == null || props.source != previous.source) {
+            load(props.source)
         } else {
-            reportMismatches(content.setHostValues(props.namedValues))
+            content.update(previous, props, isLoading = loadJob?.isActive == true).forEach(::emit)
         }
     }
 
     // endregion
 
     @MainThread
-    private fun load(props: RemoteComposeProps) {
+    private fun load(source: DocumentSource?) {
         loadJob?.cancel()
-        val source = props.source
         if (source == null) {
-            content.show(null)
+            content.load(null)
             return
         }
         val context = reactContext.applicationContext
@@ -115,36 +113,26 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
             scope.launch {
                 val prepared =
                     try {
-                        prepareDocument(context, source, props.lenient, typefaces)
+                        prepareDocument(context, source, typefaces)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: RemoteComposeException) {
                         Log.w(TAG, "Remote Compose document failed", e)
-                        content.show(null)
+                        content.load(null)
                         emit(ErrorEvent(code = e.code, message = e.message.orEmpty()))
                         return@launch
                     }
-                content.show(prepared)
-                // The latest values: they may have changed while the document loaded.
-                reportMismatches(content.setHostValues(committedProps?.namedValues.orEmpty()))
-                emit(prepared.loadEvent())
+                content.load(prepared)
+                // The latest props: they may have changed while the document loaded.
+                val latest = committedProps ?: return@launch
+                content.update(previous = null, latest, isLoading = false).forEach(::emit)
             }
-    }
-
-    private fun reportMismatches(mismatches: List<HostValue>) {
-        for (value in mismatches) {
-            emit(
-                ErrorEvent(
-                    code = ErrorCode.DOCUMENT,
-                    message = "Named value '${value.name}' (${value.type.wireValue}) does not match the document's type"
-                )
-            )
-        }
     }
 
     private fun onPlayerEvent(event: RcPlayerEvent) {
         if (event is RcPlayerEvent.DebugMessage) Log.d(TAG, "${event.message} ${event.value}")
         event.toActionEvent()?.let(::emit)
+        content.errorFor(event)?.let(::emit)
     }
 
     private fun emit(event: ContractEvent) {

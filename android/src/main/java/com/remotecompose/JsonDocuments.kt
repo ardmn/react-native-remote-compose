@@ -2,12 +2,13 @@ package com.remotecompose
 
 import androidx.compose.remote.creation.json.RemoteComposeJsonParser
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 
 /** AndroidX authoring JSON → `.rc`, with AndroidX's own parser. Blocking and CPU-bound. */
 internal object JsonDocuments {
     /**
-     * The parser declares host values with bare names; they are moved into the [UserDomain] every
+     * The parser declares host values with bare names; they are moved into the `USER` domain every
      * player addresses (the same step tools/remote-compose-json applies, from this same file).
      *
      * `RemoteComposeJsonParser` is `@RestrictTo(LIBRARY_GROUP)` in AndroidX: no public API turns
@@ -33,9 +34,7 @@ internal object JsonDocuments {
         val operations =
             document.operations.map { operation ->
                 if (operation is RcNamedVariable) {
-                    operation.copy(
-                        name = UserDomain.qualify(operation.name)
-                    )
+                    operation.copy(name = RcHostNames.qualified(operation.name))
                 } else {
                     operation
                 }

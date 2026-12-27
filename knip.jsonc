@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@6.45.1/schema-jsonc.json",
+  "$schema": "https://unpkg.com/knip@6.56.0/schema-jsonc.json",
   // Findings that predate knip, kept so CI fails only on new ones. Remove an entry once fixed:
   // `--treat-config-hints-as-errors` fails on an ignoreDependencies entry that is no longer needed.
   // Single exports that are unused on purpose carry a `@knipignore` JSDoc tag instead of a file-wide
@@ -12,8 +12,8 @@
         // Loaded by name through FlatCompat in eslint.config.mjs, which knip cannot follow.
         "@react-native/eslint-config",
         // A peer dependency of @react-native/eslint-config.
-        "eslint-plugin-ft-flow"
-      ]
+        "eslint-plugin-ft-flow",
+      ],
     },
     "example": {
       "ignoreDependencies": [
@@ -22,17 +22,7 @@
         "@babel/runtime",
         // Only referenced from a JSDoc type in metro.config.js; provided by @react-native/metro-config.
         "metro-config",
-        // knip's Expo plugin expects it for any app.json without `updates.enabled: false`; this
-        // app does not use Expo.
-        "expo-updates"
-      ]
+      ],
     },
-    "example-expo": {
-      "ignoreDependencies": [
-        // knip's Expo plugin expects expo-updates because app.json does not set
-        // `updates.enabled: false`. The app does not use it.
-        "expo-updates"
-      ]
-    }
-  }
+  },
 }
