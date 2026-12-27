@@ -10,11 +10,24 @@ import { ROOT } from '../lib.ts';
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
-/** A throwaway repository: one commit per `{path: text}` map; returns each commit's SHA. */
+/** Git sets these for its hooks, and they win over the folder that a command runs in. */
+const REPOSITORY_VARIABLES = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_COMMON_DIR',
+  'GIT_INDEX_FILE',
+];
+
+/**
+ * A throwaway repository: one commit per `{path: text}` map; returns each commit's SHA. Only the
+ * throwaway one is written to, also when the tests run in a git hook.
+ */
 function scratchRepo(...commits: Record<string, string | null>[]): {
   dir: string;
   shas: string[];
 } {
+  for (const name of REPOSITORY_VARIABLES)
+    Reflect.deleteProperty(process.env, name);
   const dir = mkdtempSync(join(tmpdir(), 'ios-affected-'));
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.email', 'test@example.com');
@@ -75,6 +88,23 @@ await test('any file the iOS build may read runs it, including near misses', () 
   ]) {
     assert.equal(iosAffected(['README.md', path]), true, path);
   }
+});
+
+await test('a scratch repository leaves the repository of a git hook alone', () => {
+  const { dir } = scratchRepo({ 'README.md': 'a' });
+  const settings = join(dir, '.git', 'config');
+  git(dir, 'config', 'user.name', 'the user');
+  const before = [
+    readFileSync(settings, 'utf8'),
+    git(dir, 'rev-parse', 'HEAD'),
+  ];
+  process.env.GIT_DIR = join(dir, '.git');
+  process.env.GIT_WORK_TREE = dir;
+
+  scratchRepo({ 'README.md': 'b' });
+
+  const after = [readFileSync(settings, 'utf8'), git(dir, 'rev-parse', 'HEAD')];
+  assert.deepEqual(after, before);
 });
 
 await test('an empty change runs the build rather than skipping it', () => {
