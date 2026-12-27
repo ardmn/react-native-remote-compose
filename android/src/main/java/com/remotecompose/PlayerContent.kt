@@ -44,14 +44,20 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
 
     /**
      * Shows the loaded document, or nothing when the player refuses it with [lenient]. Returns the
-     * event to emit: that it loaded, or why it was refused; null when no document is loaded.
+     * event to emit: that it loaded, or why it was refused; null when nothing is loaded or the
+     * document is shown already.
      */
     @MainThread
     fun check(lenient: Boolean): ContractEvent? {
         val candidate = loaded ?: return null
         val refusal = candidate.refusal(lenient)
+        val wasShown = document != null
         document = candidate.takeIf { refusal == null }
-        return if (refusal == null) candidate.loadEvent() else ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal)
+        return when {
+            refusal != null -> ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal)
+            wasShown -> null
+            else -> candidate.loadEvent()
+        }
     }
 
     /** The error to emit for [event] of the shown document, or null: see [PlaybackFailures]. */

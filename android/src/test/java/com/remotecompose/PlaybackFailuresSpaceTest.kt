@@ -9,11 +9,14 @@ import ee.schimke.composeai.rcplayer.compose.RcComposeSupportSeverity
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A document that cannot be drawn whole reports it to JS once, whatever happens while it plays. */
@@ -27,6 +30,13 @@ class PlaybackFailuresSpaceTest {
         preparedDocument(
             byteLength = 3,
             RcComposeSupportIssue(0, "DrawTextOnCircle", "not drawn", RcComposeSupportSeverity.SKIPPABLE)
+        )
+
+    /** Has an operation that no player may skip. */
+    private val unknown =
+        preparedDocument(
+            byteLength = 4,
+            RcComposeSupportIssue(0, "Unknown", "not known", RcComposeSupportSeverity.BLOCKING)
         )
     private val refusal =
         ErrorEvent(
@@ -85,12 +95,48 @@ class PlaybackFailuresSpaceTest {
     }
 
     @Test
-    fun `a refused document is shown once lenient allows it, without a new load`() {
+    fun `lenient shows and hides a document with an operation that is not drawn`() {
         content.load(incomplete)
 
         assertEquals(refusal, content.check(lenient = false))
+        assertFalse(isShown())
+
         assertEquals(incomplete.loadEvent(), content.check(lenient = true))
+        assertTrue(isShown())
+
         assertEquals(refusal, content.check(lenient = false))
+        assertFalse(isShown())
+    }
+
+    @Test
+    fun `a document that is shown already does not load again`() {
+        show(first)
+
+        assertNull(content.check(lenient = true))
+        assertTrue(isShown())
+        assertNull(content.check(lenient = false))
+        assertTrue(isShown())
+    }
+
+    @Test
+    fun `lenient does not show a document with an operation the player does not know`() {
+        content.load(unknown)
+
+        for (lenient in listOf(false, true)) {
+            assertEquals(ErrorCode.DOCUMENT, (content.check(lenient) as? ErrorEvent)?.code)
+            assertFalse(isShown())
+        }
+    }
+
+    @Test
+    fun `a new load hides the old document until it is checked`() {
+        show(first)
+
+        content.load(second)
+        assertFalse(isShown())
+
+        assertEquals(second.loadEvent(), content.check(lenient = false))
+        assertTrue(isShown())
     }
 
     @Test
@@ -124,7 +170,11 @@ class PlaybackFailuresSpaceTest {
         content.load(null)
 
         assertNull(content.check(lenient = true))
+        assertFalse(isShown())
     }
+
+    /** Only a shown document tells that a text does not fit its number. */
+    private fun isShown() = content.setHostValues(listOf(HostValue.TextValue("number", "text"))).isNotEmpty()
 
     private fun fail(reason: String = "too many operations"): ErrorEvent? =
         content.errorFor(RcPlayerEvent.PlaybackFailure(reason))
@@ -137,10 +187,10 @@ class PlaybackFailuresSpaceTest {
     /** The byte length tells the documents' load events apart. */
     private fun preparedDocument(byteLength: Int, vararg issues: RcComposeSupportIssue) = PreparedDocument(
         document = RcDocument(header = RcHeader(RcVersion(1, 1, 0)), operations = emptyList()),
-        capabilities = RcDocumentCapabilities(emptyMap(), emptySet()),
+        capabilities = RcDocumentCapabilities(mapOf("USER:number" to RcNamedVariable.FLOAT_TYPE), emptySet()),
         support = RcComposeSupportReport(issues.toList()),
         byteLength = byteLength,
-        loadNanos = 0,
-        decodeNanos = 0
+        loadNanos = 800_000_000,
+        decodeNanos = 5_000_000
     )
 }

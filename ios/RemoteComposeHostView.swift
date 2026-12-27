@@ -123,7 +123,8 @@ public final class RemoteComposeHostView: UIView {
       if let action = ActionEvents.make(event) {
         onAction?(action)
       }
-      if generation == current, let error = playbackFailures.error(for: event) {
+      // The player drops events of content it has replaced; a load that failed left this one shown.
+      if let error = playbackFailures.error(for: event) {
         onError?(error)
       }
     }

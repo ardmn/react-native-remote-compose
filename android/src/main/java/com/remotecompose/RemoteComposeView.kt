@@ -93,13 +93,11 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
         val previous = committedProps
         committedProps = props
         content.setTheme(props.theme)
-        if (previous == null || props.source != previous.source) {
-            load(props.source)
-        } else if (props.lenient != previous.lenient && loadJob?.isActive != true) {
-            // A load in progress applies the latest props itself when it ends.
-            showLoaded(props)
-        } else {
-            reportMismatches(content.setHostValues(props.namedValues))
+        when (props.documentUpdate(previous, isLoading = loadJob?.isActive == true)) {
+            DocumentUpdate.LOAD -> load(props.source)
+            DocumentUpdate.CHECK -> showLoaded(props)
+            DocumentUpdate.VALUES -> reportMismatches(content.setHostValues(props.namedValues))
+            DocumentUpdate.NONE -> Unit
         }
     }
 
@@ -134,9 +132,9 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
 
     @MainThread
     private fun showLoaded(props: RemoteComposeProps) {
-        val event = content.check(props.lenient) ?: return
+        val event = content.check(props.lenient)
         reportMismatches(content.setHostValues(props.namedValues))
-        emit(event)
+        event?.let(::emit)
     }
 
     private fun reportMismatches(mismatches: List<HostValue>) {

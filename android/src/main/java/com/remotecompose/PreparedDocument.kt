@@ -14,22 +14,23 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** A decoded document and what the player can draw of it. Immutable. */
+/**
+ * A decoded document and what the player can draw of it. Immutable. Made off the main thread: a
+ * refusal lists every operation of [support] that cannot be drawn.
+ */
 internal class PreparedDocument(
     val document: RcDocument,
     val capabilities: RcDocumentCapabilities,
-    private val support: RcComposeSupportReport,
+    support: RcComposeSupportReport,
     private val byteLength: Int,
     private val loadNanos: Long,
     private val decodeNanos: Long
 ) {
+    private val strictRefusal = support.refusal(lenient = false)
+    private val lenientRefusal = support.refusal(lenient = true)
+
     /** Why the player refuses the document, or null when it can be shown with [lenient]. */
-    fun refusal(lenient: Boolean): String? = try {
-        support.requireRenderable(lenient)
-        null
-    } catch (e: IllegalArgumentException) {
-        e.message.orEmpty()
-    }
+    fun refusal(lenient: Boolean): String? = if (lenient) lenientRefusal else strictRefusal
 
     fun loadEvent(): LoadEvent = LoadEvent(
         byteLength = byteLength,
@@ -41,6 +42,13 @@ internal class PreparedDocument(
     private companion object {
         const val NANOS_PER_MILLI = 1_000_000.0
     }
+}
+
+private fun RcComposeSupportReport.refusal(lenient: Boolean): String? = try {
+    requireRenderable(lenient)
+    null
+} catch (e: IllegalArgumentException) {
+    e.message.orEmpty()
 }
 
 /** A failure reported to JS with the [code] the spec gives it. */

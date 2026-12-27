@@ -94,7 +94,7 @@ export type RemoteComposeErrorEvent = {
   /**
    * - `load`: the bytes could not be obtained (network, file, base64, JSON conversion).
    * - `document`: the player rejected the document (malformed, operations it cannot draw,
-   *   a named value of the wrong type).
+   *   a named value of the wrong type), or shows it but could not draw a whole frame of it.
    * - `unsupported`: the feature is not available on this platform (`{ json }` on iOS).
    * - `props`: the props passed to the view are invalid (reported from JS). An invalid `source`
    *   shows no document; an invalid named value is not sent, the valid ones still are.
