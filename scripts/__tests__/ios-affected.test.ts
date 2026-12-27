@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -10,13 +16,15 @@ import { ROOT } from '../lib.ts';
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
-/** Git sets these for its hooks, and they win over the folder that a command runs in. */
-const REPOSITORY_VARIABLES = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_COMMON_DIR',
-  'GIT_INDEX_FILE',
-];
+/** The variables that tie git to one repository, whatever folder it runs in. Git hooks get some. */
+const REPOSITORY_VARIABLES = git(ROOT, 'rev-parse', '--local-env-vars').split(
+  '\n'
+);
+
+const scratchDirs: string[] = [];
+process.on('exit', () => {
+  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+});
 
 /**
  * A throwaway repository: one commit per `{path: text}` map; returns each commit's SHA. Only the
@@ -29,6 +37,7 @@ function scratchRepo(...commits: Record<string, string | null>[]): {
   for (const name of REPOSITORY_VARIABLES)
     Reflect.deleteProperty(process.env, name);
   const dir = mkdtempSync(join(tmpdir(), 'ios-affected-'));
+  scratchDirs.push(dir);
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.email', 'test@example.com');
   git(dir, 'config', 'user.name', 'test');
@@ -94,17 +103,22 @@ await test('a scratch repository leaves the repository of a git hook alone', () 
   const { dir } = scratchRepo({ 'README.md': 'a' });
   const settings = join(dir, '.git', 'config');
   git(dir, 'config', 'user.name', 'the user');
-  const before = [
+  const expected = [
     readFileSync(settings, 'utf8'),
     git(dir, 'rev-parse', 'HEAD'),
   ];
   process.env.GIT_DIR = join(dir, '.git');
   process.env.GIT_WORK_TREE = dir;
+  process.env.GIT_INDEX_FILE = join(dir, '.git', 'index');
+  process.env.GIT_CONFIG = settings;
 
   scratchRepo({ 'README.md': 'b' });
 
-  const after = [readFileSync(settings, 'utf8'), git(dir, 'rev-parse', 'HEAD')];
-  assert.deepEqual(after, before);
+  const actual = [
+    readFileSync(settings, 'utf8'),
+    git(dir, 'rev-parse', 'HEAD'),
+  ];
+  assert.deepEqual(actual, expected);
 });
 
 await test('an empty change runs the build rather than skipping it', () => {
