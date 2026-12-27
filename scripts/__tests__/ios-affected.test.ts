@@ -114,6 +114,7 @@ await test('a scratch repository leaves the repository of a git hook alone', asy
     settings: readFileSync(settings, 'utf8'),
     head: git(dir, 'rev-parse', 'HEAD'),
     index: git(dir, 'ls-files', '--stage'),
+    objects: git(dir, 'count-objects'),
   });
   const before = snapshot();
   const hook = {
@@ -121,6 +122,7 @@ await test('a scratch repository leaves the repository of a git hook alone', asy
     GIT_WORK_TREE: dir,
     GIT_INDEX_FILE: join(dir, '.git', 'index'),
     GIT_CONFIG: settings,
+    GIT_OBJECT_DIRECTORY: join(dir, '.git', 'objects'),
   };
 
   for (const [name, value] of Object.entries(hook)) {
