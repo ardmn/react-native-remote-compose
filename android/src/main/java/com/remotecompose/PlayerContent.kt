@@ -50,16 +50,14 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     fun update(previous: RemoteComposeProps?, props: RemoteComposeProps, isLoading: Boolean): List<ContractEvent> {
         val candidate = loaded ?: return emptyList()
         val shownBefore = shown
-        if (previous == null || (props.lenient != previous.lenient && !isLoading)) {
-            val refusal = candidate.refusal(props.lenient)
-            if (refusal != null) {
-                shown = null
-                return listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
-            }
-            if (shownBefore == null) shown = ShownDocument(candidate)
-        }
-        val document = shown ?: return emptyList()
+        val isChecked = previous == null || (props.lenient != previous.lenient && !isLoading)
+        val refusal = if (isChecked) candidate.refusal(props.lenient) else null
+        if (isChecked) shown = if (refusal == null) shownBefore ?: ShownDocument(candidate) else null
+
+        val document = shown
         return when {
+            refusal != null -> listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
+            document == null -> emptyList()
             shownBefore == null -> document.setHostValues(props.namedValues) + candidate.loadEvent()
             props.namedValues != previous?.namedValues -> document.setHostValues(props.namedValues)
             else -> emptyList()

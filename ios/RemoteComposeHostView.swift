@@ -139,7 +139,8 @@ public final class RemoteComposeHostView: UIView {
         onError?(error)
       }
     }
-    let onError: (RemoteComposePlayerError) -> Void = { [weak self] error in
+    // Not `onError`: Xcode 26 takes that for this constant in the closure above, not the property.
+    let onRejection: (RemoteComposePlayerError) -> Void = { [weak self] error in
       guard let self, self.document === document else { return }
       document.isRejected = true
       emitError(.document, error.localizedDescription)
@@ -147,13 +148,13 @@ public final class RemoteComposeHostView: UIView {
     if let player = playerViewController {
       player.update(
         data: document.data, controller: document.controller,
-        configuration: document.configuration, onEvent: onEvent, onError: onError
+        configuration: document.configuration, onEvent: onEvent, onError: onRejection
       )
     } else {
       attach(
         RemoteComposePlayerViewController(
           data: document.data, controller: document.controller,
-          configuration: document.configuration, onEvent: onEvent, onError: onError
+          configuration: document.configuration, onEvent: onEvent, onError: onRejection
         )
       )
     }
