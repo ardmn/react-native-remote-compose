@@ -26,12 +26,16 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     private var document by mutableStateOf<PreparedDocument?>(null)
     private var theme by mutableStateOf(RcPlayerTheme.System)
     private val namedValues = mutableStateMapOf<String, RcNamedValue>()
-    private var playbackFailures = PlaybackFailures()
+    private var playbackFailures = PlaybackFailures(source = null)
 
+    /**
+     * Shows [prepared], or nothing. The document from the same [source], checked again after
+     * `lenient` changed, does not report its playback failure a second time.
+     */
     @MainThread
-    fun show(prepared: PreparedDocument?) {
+    fun show(prepared: PreparedDocument?, source: DocumentSource?) {
         namedValues.clear()
-        playbackFailures = PlaybackFailures()
+        if (source != playbackFailures.source) playbackFailures = PlaybackFailures(source)
         document = prepared
     }
 

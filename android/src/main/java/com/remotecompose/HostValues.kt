@@ -55,7 +55,7 @@ internal sealed interface HostValue {
 }
 
 internal data class HostValueResolution(
-    /** Values for the player, keyed by the host's name; the player resolves it as it declares it. */
+    /** Values for the player, by declared name: two host names can address one variable. */
     val values: Map<String, RcNamedValue>,
     /** Values whose variable the document declares with a type the value cannot drive. */
     val mismatches: List<HostValue>
@@ -64,8 +64,8 @@ internal data class HostValueResolution(
 /**
  * Matches host values against the variables a document declares. A name is looked up with
  * rc-players' own rule ([RcHostNames]: the `USER` domain, then the name as written), so the wrapper
- * cannot drift from the player. Names the document does not declare are skipped, not errors: one set of host values
- * can serve a family of documents.
+ * cannot drift from the player. Names the document does not declare are skipped, not errors: one
+ * set of host values can serve a family of documents.
  */
 internal fun resolveHostValues(requested: List<HostValue>, capabilities: RcDocumentCapabilities): HostValueResolution {
     val declaredTypes = capabilities.namedValues
@@ -74,7 +74,7 @@ internal fun resolveHostValues(requested: List<HostValue>, capabilities: RcDocum
     for (value in requested) {
         val declaredName = RcHostNames.declaredName(name = value.name, declaredNames = declaredTypes.keys) ?: continue
         val converted = value.toRcValue(declaredTypes.getValue(declaredName))
-        if (converted == null) mismatches += value else values[value.name] = converted
+        if (converted == null) mismatches += value else values[declaredName] = converted
     }
     return HostValueResolution(values, mismatches)
 }

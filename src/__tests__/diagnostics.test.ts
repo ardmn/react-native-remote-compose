@@ -51,7 +51,7 @@ it.each([
   ],
   [
     'document',
-    'The document was drawn incompletely: unsupported operation 42',
+    'The document was drawn incompletely: unsupported operation',
     /skipped part/,
   ],
 ] as const)(

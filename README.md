@@ -310,7 +310,7 @@ version.
 Lessons from the demo documents (all verified on devices):
 
 - **Host values live in `USER:`.** The JSON parser declares bare names (`accent`); the converter moves
-  them to `USER:accent`, which every player addresses (the iOS player only accepts that form).
+  them to `USER:accent`, where every player looks a host's name up first.
 - **Text the host changes must not animate its bounds.** AndroidX animates every component to its new
   size by default; a growing title then wraps out of sight for ~280 ms while it animates. Put
   `{"animationSpec": 0}` (AndroidX's "land at once") on host-driven texts.

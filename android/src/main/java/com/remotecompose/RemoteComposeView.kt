@@ -107,7 +107,7 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
         loadJob?.cancel()
         val source = props.source
         if (source == null) {
-            content.show(null)
+            content.show(prepared = null, source = null)
             return
         }
         val context = reactContext.applicationContext
@@ -120,11 +120,11 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
                         throw e
                     } catch (e: RemoteComposeException) {
                         Log.w(TAG, "Remote Compose document failed", e)
-                        content.show(null)
+                        content.show(prepared = null, source = source)
                         emit(ErrorEvent(code = e.code, message = e.message.orEmpty()))
                         return@launch
                     }
-                content.show(prepared)
+                content.show(prepared, source)
                 // The latest values: they may have changed while the document loaded.
                 reportMismatches(content.setHostValues(committedProps?.namedValues.orEmpty()))
                 emit(prepared.loadEvent())

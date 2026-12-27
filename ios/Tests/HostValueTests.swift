@@ -38,14 +38,16 @@ final class HostValueTests: XCTestCase {
   }
 }
 
-/// A document's typed variables, accepting a write only through the setter of the declared type,
-/// as rc-players' controller does.
+/// A document's typed variables, accepting a write only through the setter of the declared type and
+/// finding a name as rc-players' controller does (`RcHostNames`): in `USER:`, then as written.
 @MainActor
 private final class FakeWriter: NamedValueWriter {
   enum Declared { case float, integer, long, string, color }
 
   private let declared: [String: Declared]
   private(set) var writes: [String] = []
+  /// What the document shows instead of its own values, by declared name.
+  private(set) var values: [String: String] = [:]
 
   var names: [String] {
     Array(declared.keys)
@@ -55,8 +57,14 @@ private final class FakeWriter: NamedValueWriter {
     self.declared = declared
   }
 
+  private func resolve(_ name: String) -> String {
+    let userName = "USER:" + name
+    return !name.contains(":") && declared[userName] != nil ? userName : name
+  }
+
   private func write(_ name: String, _ type: Declared, _ value: String) -> Bool {
-    guard declared[name] == type else { return false }
+    guard declared[resolve(name)] == type else { return false }
+    values[resolve(name)] = value
     writes.append("\(name)=\(value)")
     return true
   }
@@ -86,8 +94,8 @@ private final class FakeWriter: NamedValueWriter {
   }
 
   func clear(_ name: String) -> Bool {
-    guard declared[name] != nil else { return false }
-    writes.append("clear \(name)")
+    guard declared[resolve(name)] != nil else { return false }
+    values[resolve(name)] = nil
     return true
   }
 }
@@ -131,9 +139,10 @@ final class HostValueApplyTests: XCTestCase {
   func testANumberOutsideThe64BitRangeClampsLikeKotlinsToLong() {
     let twoToThe63 = 9_223_372_036_854_775_808.0
     let largestBelow = twoToThe63.nextDown
+    let negativeFraction = -1.9
 
-    for value in [twoToThe63, largestBelow, -twoToThe63, -1e300, -1.9] {
-      XCTAssertTrue(HostValue.float(name: "l", value: value).apply(to: writer))
+    for number in [twoToThe63, largestBelow, -twoToThe63, -1e300, negativeFraction] {
+      XCTAssertTrue(HostValue.float(name: "l", value: number).apply(to: writer))
     }
 
     XCTAssertEqual(
@@ -161,46 +170,66 @@ final class HostValueApplyTests: XCTestCase {
 /// A value the app stops passing gives the variable back to the document.
 @MainActor
 final class HostValueOverridesTests: XCTestCase {
+  private let writer = FakeWriter(["USER:start": .long, "USER:title": .string, "now": .long])
+  private var overrides = HostValueOverrides()
   private let start = HostValue.float(name: "start", value: 5)
+  private let title = HostValue.text(name: "title", value: "Hi")
 
   func testAValueNoLongerPassedIsCleared() {
-    let writer = FakeWriter(["start": .long, "title": .string])
-    var overrides = HostValueOverrides()
+    XCTAssertEqual(overrides.apply([start, title], to: writer), [])
+    XCTAssertEqual(writer.values, ["USER:start": "5", "USER:title": "Hi"])
 
-    XCTAssertEqual(overrides.apply([start, .text(name: "title", value: "Hi")], to: writer), [])
-    XCTAssertEqual(overrides.apply([.text(name: "title", value: "Hi")], to: writer), [])
+    XCTAssertEqual(overrides.apply([title], to: writer), [])
 
-    XCTAssertEqual(writer.writes, ["start=5", "title=Hi", "title=Hi", "clear start"])
+    XCTAssertEqual(writer.values, ["USER:title": "Hi"])
   }
 
   func testAValueReplacedByOneOfAWrongTypeIsCleared() {
-    let writer = FakeWriter(["start": .long])
-    var overrides = HostValueOverrides()
     let text = HostValue.text(name: "start", value: "Hi")
 
     _ = overrides.apply([start], to: writer)
-    XCTAssertEqual(overrides.apply([text], to: writer), [text])
 
-    XCTAssertEqual(writer.writes, ["start=5", "clear start"])
+    XCTAssertEqual(overrides.apply([text], to: writer), [text])
+    XCTAssertEqual(writer.values, [:])
+  }
+
+  func testAValueStaysWhenOnlyTheSpellingOfItsNameChanges() {
+    let qualified = HostValue.float(name: "USER:start", value: 6)
+
+    _ = overrides.apply([start], to: writer)
+    _ = overrides.apply([qualified], to: writer)
+    XCTAssertEqual(writer.values, ["USER:start": "6"])
+
+    _ = overrides.apply([start, qualified], to: writer)
+    _ = overrides.apply([start], to: writer)
+    XCTAssertEqual(writer.values, ["USER:start": "5"])
+
+    _ = overrides.apply([], to: writer)
+    XCTAssertEqual(writer.values, [:])
+  }
+
+  func testAVariableDeclaredWithoutADomainIsWrittenAndCleared() {
+    _ = overrides.apply([.float(name: "now", value: 7)], to: writer)
+    XCTAssertEqual(writer.values, ["now": "7"])
+
+    _ = overrides.apply([], to: writer)
+    XCTAssertEqual(writer.values, [:])
   }
 
   func testEveryValueIsClearedBeforeAnotherDocument() {
-    let writer = FakeWriter(["start": .long])
-    var overrides = HostValueOverrides()
+    _ = overrides.apply([start, title], to: writer)
 
-    _ = overrides.apply([start], to: writer)
-    overrides.clear(in: writer)
     overrides.clear(in: writer)
 
-    XCTAssertEqual(writer.writes, ["start=5", "clear start"])
+    XCTAssertEqual(writer.values, [:])
   }
 
   func testAnUndeclaredNameIsSkippedAndAWrongTypeIsReturned() {
-    let writer = FakeWriter(["start": .string])
-    var overrides = HostValueOverrides()
+    let wrongType = HostValue.float(name: "title", value: 1)
+    let undeclared = HostValue.float(name: "other", value: 1)
 
-    XCTAssertEqual(overrides.apply([start, .float(name: "other", value: 1)], to: writer), [start])
-    XCTAssertEqual(writer.writes, [])
+    XCTAssertEqual(overrides.apply([wrongType, undeclared], to: writer), [wrongType])
+    XCTAssertEqual(writer.values, [:])
   }
 }
 
@@ -211,11 +240,12 @@ final class UserDomainTests: XCTestCase {
     XCTAssertEqual(UserDomain.qualify("SYSTEM:x"), "SYSTEM:x")
   }
 
-  func testANameIsDeclaredInTheUserDomainOrAsWritten() {
-    XCTAssertTrue(UserDomain.isDeclared("now", in: ["USER:now"]))
-    XCTAssertTrue(UserDomain.isDeclared("now", in: ["now"]))
-    XCTAssertFalse(UserDomain.isDeclared("now", in: ["SYSTEM:now"]))
-    XCTAssertFalse(UserDomain.isDeclared("SYSTEM:now", in: ["now", "USER:now"]))
+  func testANameAddressesTheUserDomainThenTheNameAsWritten() {
+    XCTAssertEqual(UserDomain.declaredName(for: "now", in: ["now", "USER:now"]), "USER:now")
+    XCTAssertEqual(UserDomain.declaredName(for: "now", in: ["now"]), "now")
+    XCTAssertEqual(UserDomain.declaredName(for: "SYSTEM:now", in: ["SYSTEM:now"]), "SYSTEM:now")
+    XCTAssertNil(UserDomain.declaredName(for: "now", in: ["SYSTEM:now"]))
+    XCTAssertNil(UserDomain.declaredName(for: "SYSTEM:now", in: ["now", "USER:now"]))
   }
 
   func testOnlyTheUserDomainIsStrippedForTheApp() {

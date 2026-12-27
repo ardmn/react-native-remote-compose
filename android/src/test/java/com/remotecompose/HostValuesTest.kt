@@ -25,7 +25,7 @@ class HostValuesTest {
     fun `a bare name addresses the variable the document declares in the USER domain`() {
         val result =
             resolveHostValues(listOf(HostValue.FloatValue("rating", 0.5)), document("USER:rating" to FLOAT_TYPE))
-        assertEquals(mapOf("rating" to RcNamedValue.FloatValue(0.5f)), result.values)
+        assertEquals(mapOf("USER:rating" to RcNamedValue.FloatValue(0.5f)), result.values)
     }
 
     @Test
@@ -48,9 +48,22 @@ class HostValuesTest {
             resolveHostValues(now, document("now" to LONG_TYPE)).values
         )
         assertEquals(
-            mapOf("now" to RcNamedValue.FloatValue(5f)),
+            mapOf("USER:now" to RcNamedValue.FloatValue(5f)),
             resolveHostValues(now, document("now" to LONG_TYPE, "USER:now" to FLOAT_TYPE)).values
         )
+    }
+
+    @Test
+    fun `two names of one variable are one value, the later one`() {
+        val document = document("USER:start" to FLOAT_TYPE)
+        val bare = HostValue.FloatValue("start", 1.0)
+        val qualified = HostValue.FloatValue("USER:start", 2.0)
+
+        assertEquals(
+            mapOf("USER:start" to RcNamedValue.FloatValue(2f)),
+            resolveHostValues(listOf(bare, qualified), document).values
+        )
+        assertEquals(resolveHostValues(listOf(bare), document).values.keys, setOf("USER:start"))
     }
 
     @Test
@@ -69,9 +82,9 @@ class HostValuesTest {
                 listOf(HostValue.FloatValue("f", 2.5), HostValue.FloatValue("i", 3.0), HostValue.IntValue("l", 7)),
                 declared
             )
-        assertEquals(RcNamedValue.FloatValue(2.5f), result.values["f"])
-        assertEquals(RcNamedValue.Integer(3), result.values["i"])
-        assertEquals(RcNamedValue.LongValue(7), result.values["l"])
+        assertEquals(RcNamedValue.FloatValue(2.5f), result.values["USER:f"])
+        assertEquals(RcNamedValue.Integer(3), result.values["USER:i"])
+        assertEquals(RcNamedValue.LongValue(7), result.values["USER:l"])
     }
 
     @Test
@@ -81,8 +94,8 @@ class HostValuesTest {
                 listOf(HostValue.BooleanValue("on", true), HostValue.BooleanValue("off", false)),
                 document("USER:on" to INT_TYPE, "USER:off" to INT_TYPE)
             )
-        assertEquals(RcNamedValue.BooleanValue(true), result.values["on"])
-        assertEquals(RcNamedValue.BooleanValue(false), result.values["off"])
+        assertEquals(RcNamedValue.BooleanValue(true), result.values["USER:on"])
+        assertEquals(RcNamedValue.BooleanValue(false), result.values["USER:off"])
     }
 
     @Test
@@ -97,8 +110,8 @@ class HostValuesTest {
                 "USER:b" to COLOR_TYPE
             )
         )
-        assertEquals(RcNamedValue.Color(argb.toInt()), result.values["a"])
-        assertEquals(RcNamedValue.Color(argb.toInt()), result.values["b"])
+        assertEquals(RcNamedValue.Color(argb.toInt()), result.values["USER:a"])
+        assertEquals(RcNamedValue.Color(argb.toInt()), result.values["USER:b"])
     }
 
     @Test
