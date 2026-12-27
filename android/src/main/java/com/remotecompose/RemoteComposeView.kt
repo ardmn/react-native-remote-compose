@@ -125,7 +125,7 @@ class RemoteComposeView(private val reactContext: ThemedReactContext) : FrameLay
                 content.load(prepared)
                 // The latest props: they may have changed while the document loaded.
                 val latest = committedProps ?: return@launch
-                content.check(latest).forEach(::emit)
+                content.update(previous = null, latest, isLoading = false).forEach(::emit)
             }
     }
 

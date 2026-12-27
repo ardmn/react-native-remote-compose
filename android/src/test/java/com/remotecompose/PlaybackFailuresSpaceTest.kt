@@ -164,11 +164,18 @@ class PlaybackFailuresSpaceTest {
     }
 
     /** The only event of a check without host values, or null. */
-    private fun check(lenient: Boolean): ContractEvent? =
-        content.check(RemoteComposeProps(lenient = lenient)).also { assertTrue(it.size <= 1) }.firstOrNull()
+    private fun check(lenient: Boolean): ContractEvent? = content
+        .update(previous = null, RemoteComposeProps(lenient = lenient), isLoading = false)
+        .also { assertTrue(it.size <= 1) }
+        .firstOrNull()
 
     /** Only a shown document tells that a text does not fit its number. */
-    private fun isShown() = content.setHostValues(listOf(HostValue.TextValue("number", "text"))).isNotEmpty()
+    private fun isShown(): Boolean {
+        val text = listOf(HostValue.TextValue("number", "text"))
+        val events =
+            content.update(RemoteComposeProps(), RemoteComposeProps(namedValues = text), isLoading = false)
+        return events.isNotEmpty()
+    }
 
     private fun fail(reason: String = "too many operations"): ErrorEvent? =
         content.errorFor(RcPlayerEvent.PlaybackFailure(reason))

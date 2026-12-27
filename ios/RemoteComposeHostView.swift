@@ -68,8 +68,9 @@ public final class RemoteComposeHostView: UIView {
         return
       }
     }
-    if props.namedValues != previous?.namedValues {
-      applyHostValues(props.namedValues, to: document)
+    let previousValues = previous?.namedValues ?? []
+    if props.namedValues != previousValues {
+      applyHostValues(props.namedValues, previous: previousValues, to: document)
     }
   }
 
@@ -169,7 +170,7 @@ public final class RemoteComposeHostView: UIView {
     _ document: LoadedDocument, loadMs: Double, decodeMs: Double, values: [HostValue]
   ) {
     guard !document.isRejected else { return }
-    applyHostValues(values, to: document)
+    applyHostValues(values, previous: [], to: document)
     onLoad?(
       RemoteComposeLoadEvent(
         byteLength: Int32(clamping: document.data.count),
@@ -216,10 +217,16 @@ public final class RemoteComposeHostView: UIView {
 
   // MARK: - Named values and errors
 
-  /// Writes the host values and reports the ones whose declared type they cannot drive.
-  private func applyHostValues(_ values: [HostValue], to document: LoadedDocument) {
+  /// Writes the host values and reports the ones whose declared type they cannot drive, unless the
+  /// `previous` values had the same error.
+  private func applyHostValues(
+    _ values: [HostValue], previous: [HostValue], to document: LoadedDocument
+  ) {
     guard !document.isRejected else { return }
-    for mismatch in document.hostValues.apply(values, to: document.controller) {
+    let mismatches = document.hostValues.apply(values, to: document.controller)
+    for mismatch in mismatches
+      where !previous.contains(where: { $0.name == mismatch.name && $0.type == mismatch.type })
+    {
       emitError(
         .document,
         "Named value '\(mismatch.name)' (\(mismatch.type.wireValue)) does not match the document's type"

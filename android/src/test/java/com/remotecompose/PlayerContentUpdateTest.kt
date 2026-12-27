@@ -21,11 +21,7 @@ class PlayerContentUpdateTest {
             RcComposeSupportIssue(0, "AddMesh2D", "not drawn", RcComposeSupportSeverity.SKIPPABLE)
         )
     private val refusal = refusalOf("AddMesh2D")
-    private val wrongType =
-        ErrorEvent(
-            code = ErrorCode.DOCUMENT,
-            message = "Named value 'number' (string) does not match the document's type"
-        )
+    private val wrongType = wrongTypeOf(name = "number", type = "string")
 
     private val strict = RemoteComposeProps(lenient = false)
     private val lenient = RemoteComposeProps(lenient = true)
@@ -67,6 +63,36 @@ class PlayerContentUpdateTest {
     }
 
     @Test
+    fun `a wrong type is reported again only after the value was right or gone`() {
+        val wrong = lenient.copy(namedValues = text + HostValue.FloatValue("other", 1.0))
+        val otherChanged = lenient.copy(namedValues = text + HostValue.FloatValue("other", 2.0))
+        val stillText = lenient.copy(namedValues = listOf(HostValue.TextValue("number", "another text")))
+        val right = lenient.copy(namedValues = listOf(HostValue.FloatValue("number", 1.0)))
+        load(wrong, expected = listOf(wrongType, document.loadEvent()))
+
+        assertUpdate(wrong, otherChanged, expected = emptyList())
+        assertUpdate(otherChanged, stillText, expected = emptyList())
+        assertUpdate(stillText, right, expected = emptyList())
+        assertUpdate(right, wrong, expected = listOf(wrongType))
+        assertUpdate(wrong, lenient, expected = emptyList())
+        assertUpdate(lenient, wrong, expected = listOf(wrongType))
+    }
+
+    @Test
+    fun `another wrong type or another wrong value is reported`() {
+        val color = lenient.copy(namedValues = listOf(HostValue.ColorValue("number", argb = 0)))
+        val twoWrong = color.copy(namedValues = color.namedValues + HostValue.TextValue("other", "text"))
+        load(lenient.copy(namedValues = text), expected = listOf(wrongType, document.loadEvent()))
+
+        assertUpdate(
+            lenient.copy(namedValues = text),
+            color,
+            expected = listOf(wrongTypeOf(name = "number", type = "color"))
+        )
+        assertUpdate(color, twoWrong, expected = listOf(wrongTypeOf(name = "other", type = "string")))
+    }
+
+    @Test
     fun `a document refused together with new host values reports only the refusal`() {
         load(lenient, expected = listOf(document.loadEvent()))
 
@@ -77,7 +103,7 @@ class PlayerContentUpdateTest {
     fun `a document that stays shown with another lenient gets the new host values`() {
         val complete = preparedDocument(byteLength = 2)
         content.load(complete)
-        assertEquals(listOf(complete.loadEvent()), content.check(strict))
+        assertEquals(listOf(complete.loadEvent()), content.update(previous = null, strict, isLoading = false))
 
         assertUpdate(strict, lenient.copy(namedValues = text), expected = listOf(wrongType))
     }
@@ -98,9 +124,14 @@ class PlayerContentUpdateTest {
         assertUpdate(props, props.copy(), expected = emptyList())
     }
 
+    private fun wrongTypeOf(name: String, type: String) = ErrorEvent(
+        code = ErrorCode.DOCUMENT,
+        message = "Named value '$name' ($type) does not match the document's type"
+    )
+
     private fun load(props: RemoteComposeProps, expected: List<ContractEvent>) {
         content.load(document)
-        assertEquals(expected, content.check(props))
+        assertEquals(expected, content.update(previous = null, props, isLoading = false))
     }
 
     private fun assertUpdate(

@@ -33,7 +33,7 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     /** The last loaded document, shown or refused. */
     private var loaded: PreparedDocument? = null
 
-    /** Replaces the document with a newly loaded one, or with none. [check] shows it. */
+    /** Replaces the document with a newly loaded one, or with none. [update] shows it. */
     @MainThread
     fun load(prepared: PreparedDocument?) {
         namedValues.clear()
@@ -43,33 +43,25 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
     }
 
     /**
-     * Applies [props], which have the source of the [previous] ones, and returns the events to emit.
-     * While a document [isLoading], `lenient` is for that one.
+     * Applies [props] to the loaded document and returns the events to emit. The [previous] ones have
+     * the same source; null right after [load], to show the document. While another document
+     * [isLoading], `lenient` is for that one.
      */
     @MainThread
-    fun update(previous: RemoteComposeProps, props: RemoteComposeProps, isLoading: Boolean): List<ContractEvent> {
-        val wasShown = document != null
-        val isCheckNeeded = props.lenient != previous.lenient && !isLoading
-        val events = if (isCheckNeeded) check(props) else emptyList()
-        // A document that the check has just shown has its values already, and a refused one takes none.
-        val areValuesNew = wasShown && props.namedValues != previous.namedValues
-        return if (areValuesNew) events + setHostValues(props.namedValues) else events
-    }
-
-    /**
-     * Shows the loaded document, or nothing when the player refuses it, and returns the events to
-     * emit: why it was refused, or that it loaded, unless it is shown already.
-     */
-    @MainThread
-    fun check(props: RemoteComposeProps): List<ContractEvent> {
+    fun update(previous: RemoteComposeProps?, props: RemoteComposeProps, isLoading: Boolean): List<ContractEvent> {
         val candidate = loaded ?: return emptyList()
-        val refusal = candidate.refusal(props.lenient)
         val wasShown = document != null
-        document = candidate.takeIf { refusal == null }
+        if (previous == null || (props.lenient != previous.lenient && !isLoading)) {
+            val refusal = candidate.refusal(props.lenient)
+            document = candidate.takeIf { refusal == null }
+            if (refusal != null) return listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
+        }
+        val previousValues = previous?.namedValues.orEmpty()
         return when {
-            refusal != null -> listOf(ErrorEvent(code = ErrorCode.DOCUMENT, message = refusal))
-            wasShown -> emptyList()
-            else -> setHostValues(props.namedValues) + candidate.loadEvent()
+            document == null -> emptyList()
+            !wasShown -> setHostValues(props.namedValues, previous = emptyList()) + candidate.loadEvent()
+            props.namedValues != previousValues -> setHostValues(props.namedValues, previousValues)
+            else -> emptyList()
         }
     }
 
@@ -89,17 +81,21 @@ internal class PlayerContent(private val typefaces: RcTypefaceLoader) {
 
     /**
      * Writes the host values the shown document declares with a compatible type and returns an
-     * error for each it declares with an incompatible type (the player would throw on those).
+     * error for each it declares with an incompatible type (the player would throw on those),
+     * unless the [previous] values had the same error.
      */
-    @MainThread
-    fun setHostValues(values: List<HostValue>): List<ErrorEvent> {
+    private fun setHostValues(values: List<HostValue>, previous: List<HostValue>): List<ErrorEvent> {
         val capabilities = document?.capabilities ?: return emptyList()
         val resolution = resolveHostValues(values, capabilities)
         namedValues.keys.retainAll(resolution.values.keys)
         for ((name, value) in resolution.values) {
             if (namedValues[name] != value) namedValues[name] = value
         }
-        return resolution.mismatches.map { value ->
+        val newMismatches =
+            resolution.mismatches.filter { value ->
+                previous.none { it.name == value.name && it.type == value.type }
+            }
+        return newMismatches.map { value ->
             ErrorEvent(
                 code = ErrorCode.DOCUMENT,
                 message = "Named value '${value.name}' (${value.type.wireValue}) does not match the document's type"

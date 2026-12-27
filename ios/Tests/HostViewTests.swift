@@ -47,13 +47,13 @@ final class HostViewTests: XCTestCase {
   }
 
   private func update(
-    _ document: Document, _ value: RemoteComposeNamedValue, theme: RemoteComposeTheme = .light,
+    _ document: Document, _ values: RemoteComposeNamedValue..., theme: RemoteComposeTheme = .light,
     lenient: Bool = false
   ) {
     view.update(
       RemoteComposeProps(
         documentBase64: document.rawValue, documentUri: "", documentHeaders: [], documentJson: "",
-        namedValues: [value], theme: theme, lenient: lenient
+        namedValues: values, theme: theme, lenient: lenient
       )
     )
   }
@@ -102,6 +102,23 @@ final class HostViewTests: XCTestCase {
 
     XCTAssertEqual(errors.count, 1)
     XCTAssertEqual(loadedByteLengths, [Document.number.byteLength])
+  }
+
+  func testAWrongTypeIsReportedAgainOnlyAfterTheValueWasRight() async {
+    let anotherText = RemoteComposeNamedValue(
+      name: "value", valueType: .string, text: "three", number: 0
+    )
+    let other = RemoteComposeNamedValue(name: "other", valueType: .float, text: "", number: 1)
+    start()
+    await load { update(.number, text) }
+
+    update(.number, text, other)
+    update(.number, anotherText, other)
+    XCTAssertEqual(errors.count, 1)
+
+    update(.number, number)
+    update(.number, text)
+    XCTAssertEqual(errors.count, 2)
   }
 
   func testANewValueReachesTheShownDocument() async {
