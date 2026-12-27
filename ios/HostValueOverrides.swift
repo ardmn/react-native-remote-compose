@@ -6,9 +6,11 @@ struct HostValueOverrides {
   private var names: Set<String> = []
 
   /// Writes the values the shown document declares, clears every other one written before, and
-  /// returns those whose declared type they cannot drive. Undeclared names are skipped: one set of
-  /// values can serve many documents.
-  mutating func apply(_ values: [HostValue], to writer: some NamedValueWriter) -> [HostValue] {
+  /// returns those whose declared type they cannot drive, unless the `previous` values had the same
+  /// error. Undeclared names are skipped: one set of values can serve many documents.
+  mutating func apply(
+    _ values: [HostValue], previous: [HostValue], to writer: some NamedValueWriter
+  ) -> [HostValue] {
     let declared = Set(writer.names)
     var written: Set<String> = []
     var mismatches: [HostValue] = []
@@ -22,6 +24,8 @@ struct HostValueOverrides {
     }
     names.subtracting(written).forEach { writer.clear($0) }
     names = written
-    return mismatches
+    return mismatches.filter { mismatch in
+      !previous.contains { $0.name == mismatch.name && $0.type == mismatch.type }
+    }
   }
 }

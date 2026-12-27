@@ -78,7 +78,7 @@ final class HostViewTests: XCTestCase {
     loadEnded = nil
   }
 
-  func testANewConfigurationDuringALoadGivesTheOldDocumentNoneOfTheNewValues() async {
+  func testANewConfigurationDuringALoadReportsNothingForTheOldDocument() async {
     start()
     await load { update(.number, number) }
 

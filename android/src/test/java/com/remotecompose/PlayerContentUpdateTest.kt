@@ -1,5 +1,6 @@
 package com.remotecompose
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.remotecompose.contract.ContractEvent
 import com.remotecompose.contract.ErrorCode
 import com.remotecompose.contract.ErrorEvent
@@ -8,6 +9,7 @@ import ee.schimke.composeai.rcplayer.compose.RcComposeSupportIssue
 import ee.schimke.composeai.rcplayer.compose.RcComposeSupportSeverity
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /** What each change of props does to the loaded document, with and without another one loading. */
@@ -81,7 +83,7 @@ class PlayerContentUpdateTest {
     @Test
     fun `another wrong type or another wrong value is reported`() {
         val color = lenient.copy(namedValues = listOf(HostValue.ColorValue("number", argb = 0)))
-        val twoWrong = color.copy(namedValues = color.namedValues + HostValue.TextValue("other", "text"))
+        val twoWrong = lenient.copy(namedValues = text + HostValue.TextValue("other", "text"))
         load(lenient.copy(namedValues = text), expected = listOf(wrongType, document.loadEvent()))
 
         assertUpdate(
@@ -89,7 +91,8 @@ class PlayerContentUpdateTest {
             color,
             expected = listOf(wrongTypeOf(name = "number", type = "color"))
         )
-        assertUpdate(color, twoWrong, expected = listOf(wrongTypeOf(name = "other", type = "string")))
+        assertUpdate(color, twoWrong, expected = listOf(wrongType, wrongTypeOf(name = "other", type = "string")))
+        assertUpdate(lenient.copy(namedValues = text), twoWrong, expected = listOf(wrongTypeOf("other", "string")))
     }
 
     @Test
@@ -122,6 +125,33 @@ class PlayerContentUpdateTest {
 
         assertUpdate(props, props.copy(theme = Theme.DARK), expected = emptyList())
         assertUpdate(props, props.copy(), expected = emptyList())
+    }
+
+    @Test
+    fun `a new theme leaves the shown document its values while another one loads`() {
+        val one = lenient.copy(namedValues = listOf(HostValue.FloatValue("number", 1.0)))
+        val valuesOfTheNext = lenient.copy(namedValues = listOf(HostValue.FloatValue("number", 2.0)))
+        load(one, expected = listOf(document.loadEvent()))
+
+        val writes =
+            stateWritesOf {
+                assertUpdate(
+                    valuesOfTheNext,
+                    valuesOfTheNext.copy(theme = Theme.DARK),
+                    isLoading = true,
+                    expected = emptyList()
+                )
+            }
+
+        assertEquals(0, writes)
+        assertNotEquals(0, stateWritesOf { assertUpdate(one, valuesOfTheNext, expected = emptyList()) })
+    }
+
+    /** How often [block] changes the state that the player is drawn from. */
+    private fun stateWritesOf(block: () -> Unit): Int {
+        var writes = 0
+        Snapshot.observe(writeObserver = { writes++ }, block = block)
+        return writes
     }
 
     private fun wrongTypeOf(name: String, type: String) = ErrorEvent(

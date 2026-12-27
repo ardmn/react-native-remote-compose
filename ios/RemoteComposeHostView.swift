@@ -217,16 +217,13 @@ public final class RemoteComposeHostView: UIView {
 
   // MARK: - Named values and errors
 
-  /// Writes the host values and reports the ones whose declared type they cannot drive, unless the
-  /// `previous` values had the same error.
+  /// Writes the host values and reports the ones whose declared type they cannot drive.
   private func applyHostValues(
     _ values: [HostValue], previous: [HostValue], to document: LoadedDocument
   ) {
     guard !document.isRejected else { return }
-    let mismatches = document.hostValues.apply(values, to: document.controller)
-    for mismatch in mismatches
-      where !previous.contains(where: { $0.name == mismatch.name && $0.type == mismatch.type })
-    {
+    let mismatches = document.hostValues.apply(values, previous: previous, to: document.controller)
+    for mismatch in mismatches {
       emitError(
         .document,
         "Named value '\(mismatch.name)' (\(mismatch.type.wireValue)) does not match the document's type"
