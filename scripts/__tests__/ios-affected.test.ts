@@ -124,8 +124,8 @@ await test('a scratch repository leaves the repository of a git hook alone', asy
   };
 
   for (const [name, value] of Object.entries(hook)) {
+    process.env[name] = value;
     await t.test(name, (hookTest) => {
-      process.env[name] = value;
       scratchRepo(hookTest, { 'README.md': 'b' });
       assert.deepEqual(snapshot(), before);
     });
