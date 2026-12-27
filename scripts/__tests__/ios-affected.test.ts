@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { changedFiles, iosAffected } from '../ios-affected.ts';
 import { ROOT } from '../lib.ts';
 
@@ -21,23 +21,30 @@ const REPOSITORY_VARIABLES = git(ROOT, 'rev-parse', '--local-env-vars').split(
   '\n'
 );
 
-const scratchDirs: string[] = [];
-process.on('exit', () => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
-});
+/** Runs the rest of the test without the variables that tie git to a repository. */
+function clearRepositoryVariables(t: TestContext) {
+  const before = { ...process.env };
+  t.after(() => Object.assign(process.env, before));
+  for (const name of REPOSITORY_VARIABLES)
+    Reflect.deleteProperty(process.env, name);
+}
 
 /**
  * A throwaway repository: one commit per `{path: text}` map; returns each commit's SHA. Only the
  * throwaway one is written to, also when the tests run in a git hook.
  */
-function scratchRepo(...commits: Record<string, string | null>[]): {
+function scratchRepo(
+  t: TestContext,
+  ...commits: Record<string, string | null>[]
+): {
   dir: string;
   shas: string[];
 } {
-  for (const name of REPOSITORY_VARIABLES)
-    Reflect.deleteProperty(process.env, name);
+  clearRepositoryVariables(t);
   const dir = mkdtempSync(join(tmpdir(), 'ios-affected-'));
-  scratchDirs.push(dir);
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.email', 'test@example.com');
   git(dir, 'config', 'user.name', 'test');
@@ -99,26 +106,32 @@ await test('any file the iOS build may read runs it, including near misses', () 
   }
 });
 
-await test('a scratch repository leaves the repository of a git hook alone', () => {
-  const { dir } = scratchRepo({ 'README.md': 'a' });
+await test('a scratch repository leaves the repository of a git hook alone', async (t) => {
+  const { dir } = scratchRepo(t, { 'README.md': 'a' });
   const settings = join(dir, '.git', 'config');
   git(dir, 'config', 'user.name', 'the user');
-  const expected = [
-    readFileSync(settings, 'utf8'),
-    git(dir, 'rev-parse', 'HEAD'),
-  ];
-  process.env.GIT_DIR = join(dir, '.git');
-  process.env.GIT_WORK_TREE = dir;
-  process.env.GIT_INDEX_FILE = join(dir, '.git', 'index');
-  process.env.GIT_CONFIG = settings;
+  const snapshot = () => ({
+    settings: readFileSync(settings, 'utf8'),
+    head: git(dir, 'rev-parse', 'HEAD'),
+    index: git(dir, 'ls-files', '--stage'),
+  });
+  const before = snapshot();
+  const hook = {
+    GIT_DIR: join(dir, '.git'),
+    GIT_WORK_TREE: dir,
+    GIT_INDEX_FILE: join(dir, '.git', 'index'),
+    GIT_CONFIG: settings,
+  };
 
-  scratchRepo({ 'README.md': 'b' });
-
-  const actual = [
-    readFileSync(settings, 'utf8'),
-    git(dir, 'rev-parse', 'HEAD'),
-  ];
-  assert.deepEqual(actual, expected);
+  for (const [name, value] of Object.entries(hook)) {
+    await t.test(name, (hookTest) => {
+      process.env[name] = value;
+      scratchRepo(hookTest, { 'README.md': 'b' });
+      assert.deepEqual(snapshot(), before);
+    });
+    assert.equal(process.env[name], value, 'given back after the test');
+    Reflect.deleteProperty(process.env, name);
+  }
 });
 
 await test('an empty change runs the build rather than skipping it', () => {
@@ -136,8 +149,9 @@ await test('no tracked file that turbo counts as a build:ios input is ever skipp
   assert.deepEqual(wronglySkipped, []);
 });
 
-await test('a real range: docs only skips, a moved iOS file and an iOS edit build', () => {
+await test('a real range: docs only skips, a moved iOS file and an iOS edit build', (t) => {
   const { dir, shas } = scratchRepo(
+    t,
     { 'README.md': 'a', 'ios/fixture.json': '{}' },
     { 'README.md': 'b' }, // docs only
     { 'ios/fixture.json': null, 'docs/fixture.json': '{}' }, // moved out of ios/
@@ -153,8 +167,12 @@ await test('a real range: docs only skips, a moved iOS file and an iOS edit buil
   assert.equal(changedFiles('0'.repeat(40), edit, dir), null);
 });
 
-await test('the CLI writes its decision to GITHUB_OUTPUT', () => {
-  const { dir, shas } = scratchRepo({ 'README.md': 'a' }, { 'README.md': 'b' });
+await test('the CLI writes its decision to GITHUB_OUTPUT', (t) => {
+  const { dir, shas } = scratchRepo(
+    t,
+    { 'README.md': 'a' },
+    { 'README.md': 'b' }
+  );
   const output = join(dir, 'github-output');
   writeFileSync(output, '');
   const run = (...args: string[]) =>
